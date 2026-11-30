@@ -157,12 +157,15 @@ const authController = {
       let verifiedAvatar = null;
 
       try {
+        const additionalAudiences = (process.env.GOOGLE_ADDITIONAL_AUDIENCES || '')
+          .split(',')
+          .map((aud) => aud.trim())
+          .filter(Boolean);
+
         const validAudiences = [
-          '692683965471-fhlmrbkuf99b6mo2gh366vv18g50tpc2.apps.googleusercontent.com',
-          '326249737628-v0qtts2k6an7pgap2r6qo70bk0n3r81j.apps.googleusercontent.com',
-          '326249737628-2glmsskab2ds7pe1p4f76hff1sp45vh3.apps.googleusercontent.com',
           process.env.GOOGLE_CLIENT_ID,
           process.env.GOOGLE_ANDROID_CLIENT_ID,
+          ...additionalAudiences,
         ].filter(Boolean);
 
         const client = googleOAuthClient || new OAuth2Client(validAudiences[0]);

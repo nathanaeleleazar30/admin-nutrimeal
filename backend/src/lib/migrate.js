@@ -9,18 +9,26 @@ async function runMigrations() {
     throw new Error('DB_NAME may contain only letters, numbers, and underscores.');
   }
 
+  const isSslEnabled = String(process.env.DB_SSL || 'false').toLowerCase() === 'true';
+
   const connection = await mysql.createConnection({
     host: process.env.DB_HOST || 'localhost',
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     port: Number(process.env.DB_PORT) || 3306,
+    ssl: isSslEnabled ? { rejectUnauthorized: false } : undefined,
     multipleStatements: true,
   });
 
   try {
-    await connection.query(
-      `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-    );
+    try {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+      );
+    } catch (dbCreateErr) {
+      // Pada database cloud terkelola (Aiven, RDS, TiDB), user sering kali tidak memiliki privilege CREATE DATABASE
+      console.log(`ℹ️  CREATE DATABASE dilewati atau menggunakan database yang sudah ada: ${dbCreateErr.message}`);
+    }
     await connection.changeUser({ database });
     await connection.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (

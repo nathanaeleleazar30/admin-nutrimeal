@@ -29,12 +29,41 @@ const PORT = process.env.PORT || 5000;
 // 1. Middleware Global (Urutan Sesuai Soal UTS)
 // ==========================================
 
-// a. CORS - Izinkan origin frontend (Next.js Admin, Flutter Web, & Mobile)
+// a. CORS - Izinkan origin frontend (Next.js Admin Vercel, Flutter Web, & Mobile Native)
+const configuredOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()) : []),
+].filter(Boolean);
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Izinkan semua origin termasuk mobile native (null origin), localhost, dan IP LAN
-      callback(null, true);
+      // Izinkan request mobile native, server-to-server, webhook, atau tools (tanpa header origin)
+      if (!origin || origin === 'null') {
+        return callback(null, true);
+      }
+
+      // Di mode development, izinkan semua origin localhost dan LAN
+      if (process.env.NODE_ENV !== 'production') {
+        return callback(null, true);
+      }
+
+      // Di mode produksi, izinkan origin terdaftar atau preview domain Vercel
+      let isAllowed = configuredOrigins.includes(origin);
+      if (!isAllowed) {
+        try {
+          const hostname = new URL(origin).hostname;
+          if (hostname.endsWith('.vercel.app')) {
+            isAllowed = true;
+          }
+        } catch (_) {}
+      }
+
+      if (isAllowed) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`Akses CORS ditolak untuk origin: ${origin}`));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -49,12 +78,18 @@ app.use(express.json());
 app.use(morgan('dev'));
 
 // d. File Statis untuk Gambar Upload
-app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'public/uploads'), {
+    dotfiles: 'ignore',
+    maxAge: '1d',
+  })
+);
 
 // ==========================================
-// 2. Health Check Root
+// 2. Health Check Root & API Status
 // ==========================================
-app.get('/', (req, res) => {
+app.get(['/', '/api', '/health'], (req, res) => {
   res.status(200).json({
     success: true,
     message: 'NutriMeal REST API Server Berjalan Normal',
