@@ -4,6 +4,5 @@
 --              untuk menghubungkan riwayat pesanan ke akun customer
 -- ========================================================
 
-ALTER TABLE `orders`
-  ADD COLUMN `customer_id` VARCHAR(50) NULL AFTER `id`,
-  ADD INDEX `idx_orders_customer_id` (`customer_id`);
+ALTER TABLE `orders` ADD COLUMN `customer_id` VARCHAR(50) NULL AFTER `id`;
+ALTER TABLE `orders` ADD INDEX `idx_orders_customer_id` (`customer_id`);
