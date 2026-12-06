@@ -91,7 +91,7 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 min-h-screen select-none">
+    <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col shrink-0 sticky top-0 h-screen select-none">
       {/* Brand Header */}
       <div className="p-4 flex items-center gap-3 border-b border-slate-100">
         <div className="w-10 h-10 rounded-xl overflow-hidden border border-slate-100 shadow-sm shrink-0 bg-white flex items-center justify-center">
@@ -104,14 +104,11 @@ export function Sidebar() {
             priority
           />
         </div>
-        <div>
-          <div className="flex items-center gap-1">
-            <span className="font-extrabold text-lg text-emerald-800 tracking-tight">Nutri</span>
-            <span className="font-extrabold text-lg text-slate-800 tracking-tight">Meal</span>
-          </div>
-          <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-wider">
-            Mitra Katering UMKM
-          </p>
+        <div className="flex items-center gap-1.5">
+          <span className="font-extrabold text-lg text-slate-900 tracking-tight">Nutri</span>
+          <span className="font-extrabold text-lg text-emerald-400 bg-slate-950 px-2 py-0.5 rounded-lg tracking-tight leading-tight">
+            Meal
+          </span>
         </div>
       </div>
 
@@ -128,7 +125,7 @@ export function Sidebar() {
               const isActive =
                 item.href === '/'
                   ? pathname === '/'
-                  : pathname?.startsWith(item.href);
+                  : pathname === item.href || pathname?.startsWith(`${item.href}/`);
 
               return (
                 <Link
@@ -165,7 +162,8 @@ export function Sidebar() {
           <nav className="space-y-1">
             {systemMenuItems.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname?.startsWith(item.href);
+              const isActive =
+                pathname === item.href || pathname?.startsWith(`${item.href}/`);
 
               return (
                 <Link

@@ -1,4 +1,5 @@
 const packageModel = require('../model/packageModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
 
 const packageController = {
   // GET /api/packages
@@ -46,6 +47,12 @@ const packageController = {
       }
 
       const newPkg = await packageModel.create(req.body);
+      await adminNotificationModel.create({
+        type: 'package',
+        title: `Paket Baru: ${newPkg.name}`,
+        body: `${newPkg.type || 'Paket'} • Rp ${Number(newPkg.price || 0).toLocaleString('id-ID')}`,
+        route: '/admin/packages',
+      });
       res.status(201).json({
         success: true,
         message: 'Paket berhasil ditambahkan',

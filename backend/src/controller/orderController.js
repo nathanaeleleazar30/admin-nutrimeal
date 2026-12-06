@@ -1,4 +1,5 @@
 const orderModel = require('../model/orderModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
 const { getCheckoutSlotsStatus, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const orderController = {
@@ -87,16 +88,31 @@ const orderController = {
       if (!isAdmin) {
         if (!req.body.package_id) {
           try {
+            let itemsToValidate = req.body.items;
+            if (Array.isArray(req.body.items) && req.body.items.length > 0) {
+              const mealModel = require('../model/mealModel');
+              const hydrated = [];
+              for (const rawItem of req.body.items) {
+                if (rawItem && rawItem.meal_id) {
+                  const dbMeal = await mealModel.getById(String(rawItem.meal_id));
+                  if (dbMeal) hydrated.push(dbMeal);
+                } else if (rawItem) {
+                  hydrated.push(rawItem);
+                }
+              }
+              if (hydrated.length > 0) itemsToValidate = hydrated;
+            }
             safeBody.delivery_batch = validateCheckoutWindow({
               deliveryBatch: req.body.delivery_batch,
               deliverySchedule: req.body.delivery_schedule,
-              items: req.body.items,
+              items: itemsToValidate,
             });
           } catch (windowErr) {
             return res.status(windowErr.statusCode || 400).json({
               success: false,
               error_code: windowErr.errorCode || 'CHECKOUT_WINDOW_CLOSED',
               message: windowErr.message,
+              ...(windowErr.availability ? { availability: windowErr.availability } : {}),
             });
           }
         }
@@ -110,6 +126,13 @@ const orderController = {
       }
 
       const newOrder = await orderModel.create(safeBody);
+
+      await adminNotificationModel.create({
+        type: 'order',
+        title: `Pesanan Baru #${newOrder.id}`,
+        body: `${newOrder.customer_name} - ${newOrder.package_name}`,
+        route: '/admin/orders',
+      });
 
       // Otomatis buat notifikasi in-app hanya untuk pesanan yang sudah dibayar (Lunas/COD)
       if (req.body.customer_id && ['Lunas', 'COD'].includes(newOrder.payment_status)) {

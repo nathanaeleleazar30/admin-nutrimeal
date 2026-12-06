@@ -1,7 +1,56 @@
 const notificationModel = require('../model/notificationModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
 const notificationService = require('../lib/notificationService');
 
 const notificationController = {
+  // GET /api/notifications/admin
+  async getAdminNotifications(req, res, next) {
+    try {
+      const limit = Number(req.query.limit || 20);
+      const result = await adminNotificationModel.getRecent(limit);
+      res.status(200).json({
+        success: true,
+        data: result.items,
+        unreadCount: result.unreadCount,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // PATCH /api/notifications/admin/:id/read
+  async markAdminAsRead(req, res, next) {
+    try {
+      const { id } = req.params;
+      const ok = await adminNotificationModel.markAsRead(id);
+      if (!ok) {
+        return res.status(404).json({
+          success: false,
+          message: `Notifikasi admin dengan ID ${id} tidak ditemukan.`,
+        });
+      }
+      res.status(200).json({
+        success: true,
+        message: 'Notifikasi admin ditandai dibaca.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // PATCH /api/notifications/admin/read-all
+  async markAllAdminAsRead(req, res, next) {
+    try {
+      const count = await adminNotificationModel.markAllAsRead();
+      res.status(200).json({
+        success: true,
+        message: `${count} notifikasi admin ditandai dibaca.`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // GET /api/notifications?customerId=...
   async getByCustomer(req, res, next) {
     try {
@@ -31,7 +80,8 @@ const notificationController = {
   async markAsRead(req, res, next) {
     try {
       const { id } = req.params;
-      const customerId = req.body.customerId || req.body.customer_id;
+      const body = req.body || {};
+      const customerId = body.customerId || body.customer_id || req.query?.customerId || req.query?.customer_id;
       const success = await notificationModel.markAsRead(id, customerId);
 
       if (!success) {
@@ -53,7 +103,8 @@ const notificationController = {
   // PATCH /api/notifications/read-all
   async markAllAsRead(req, res, next) {
     try {
-      const customerId = req.body.customerId || req.body.customer_id;
+      const body = req.body || {};
+      const customerId = body.customerId || body.customer_id || req.query?.customerId || req.query?.customer_id;
       if (!customerId) {
         return res.status(400).json({
           success: false,

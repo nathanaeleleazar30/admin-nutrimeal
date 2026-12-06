@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -72,6 +72,35 @@ export default function AdminMenuSchedulePage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
+
+  const getWeekDatesMap = () => {
+    const now = new Date();
+    const wibNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+    const utcDay = wibNow.getUTCDay();
+    const diffToMonday = utcDay === 0 ? -6 : 1 - utcDay;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const map: Record<DayName, string> = {
+      Senin: '',
+      Selasa: '',
+      Rabu: '',
+      Kamis: '',
+      Jumat: '',
+    };
+    DAYS.forEach((day, idx) => {
+      const d = new Date(wibNow.getTime() + (diffToMonday + idx) * 24 * 60 * 60 * 1000);
+      map[day] = `${d.getUTCDate()} ${months[d.getUTCMonth()]}`;
+    });
+    return map;
+  };
+
+  const [weekDates, setWeekDates] = useState<Record<DayName, string>>(() => getWeekDatesMap());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setWeekDates(getWeekDatesMap());
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchMeals = useCallback(async () => {
     try {
@@ -204,7 +233,14 @@ export default function AdminMenuSchedulePage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold">{day}</span>
+                  <div>
+                    <span className="text-xs font-extrabold">{day}</span>
+                    {weekDates[day] && (
+                      <span className={`ml-1.5 text-[10px] font-semibold ${active ? 'text-emerald-200' : 'text-slate-400'}`}>
+                        {weekDates[day]}
+                      </span>
+                    )}
+                  </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       active ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-slate-200'
@@ -250,7 +286,7 @@ export default function AdminMenuSchedulePage() {
 
         <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span>Checkout Siang: 00:00â€“12:00 WIB â€¢ Checkout Malam: 13:00â€“18:30 WIB</span>
+          <span>Checkout Siang: 00:00 - 12:00 WIB | Checkout Malam: 13:00 - 18:30 WIB</span>
         </div>
       </div>
 
@@ -309,7 +345,7 @@ export default function AdminMenuSchedulePage() {
                         </button>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        {meal.category} â€¢ {meal.calories} kkal â€¢ Rp {meal.price.toLocaleString('id-ID')}
+                        {meal.category} Ã¢â‚¬Â¢ {meal.calories} kkal Ã¢â‚¬Â¢ Rp {meal.price.toLocaleString('id-ID')}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <span
@@ -463,7 +499,7 @@ export default function AdminMenuSchedulePage() {
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">{meal.name}</p>
                         <p className="text-[11px] text-slate-500 truncate">
-                          {meal.category} â€¢ {meal.schedule} â€¢ {meal.deliveryTime}
+                          {meal.category} Ã¢â‚¬Â¢ {meal.schedule} Ã¢â‚¬Â¢ {meal.deliveryTime}
                         </p>
                       </div>
                     </div>
