@@ -1,4 +1,4 @@
-// Central Data Store for NutriMeal Backend & UMKM Dashboard Operations
+﻿// Central Data Store for NutriMeal Backend & UMKM Dashboard Operations
 
 export interface NutritionInfo {
   calories: number;
@@ -75,9 +75,9 @@ export interface CateringOrder {
   createdAt: string;
   notes?: string;
   day?: string; // 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat' | 'Sabtu'
-  addressDetail?: string; // e.g. 'Jakarta Selatan • Titip Resepsionis'
+  addressDetail?: string; // e.g. 'Jakarta Selatan â€¢ Titip Resepsionis'
   menuName?: string; // e.g. 'Grilled Chicken + Salad Brokoli'
-  menuDetail?: string; // e.g. 'Nasi Merah Organik • Less Oil (1 Porsi)'
+  menuDetail?: string; // e.g. 'Nasi Merah Organik â€¢ Less Oil (1 Porsi)'
   portionsCount?: number;
   paymentMethod?: string; // e.g. 'QRIS'
   paymentStatus?: PaymentStatus;
@@ -128,7 +128,7 @@ export interface ActiveSubscription {
   customerPhone: string;
   packageName: string;
   mealSlot: 'Makan Siang' | 'Makan Malam' | 'Siang & Malam' | 'Full Day (3x)';
-  deliveryTimeSlot: string; // e.g. '11.30 – 13.00 WIB (Slot Utama)'
+  deliveryTimeSlot: string; // e.g. '11.30 â€“ 13.00 WIB (Slot Utama)'
   startDate: string;
   endDate: string;
   daysRemaining: number;
@@ -315,7 +315,7 @@ class NutriMealDatabase {
       name: 'Paket Hemat Siang (Khusus Kantor)',
       type: 'Bulanan',
       description:
-        '30 Hari • 30x makan (1x makan siang/hari). Solusi makan siang bergizi langsung tiba di meja kantor.',
+        '30 Hari â€¢ 30x makan (1x makan siang/hari). Solusi makan siang bergizi langsung tiba di meja kantor.',
       price: 400000,
       portions: '30x Makan Siang Kantor',
       portionCount: 443,
@@ -373,49 +373,7 @@ class NutriMealDatabase {
 
   public orders: CateringOrder[] = [];
 
-  public customers: Customer[] = [
-    {
-      id: 'cst-1792473012910',
-      name: 'nael',
-      email: 'nael@gmail.com',
-      phone: '08316194848',
-      address: 'Jl. Candi Mendut No. 5, Malang',
-      type: 'Personal',
-      totalOrders: 0,
-      totalSpent: 0,
-      activeSubscription: 'Paket Bulanan Lengkap',
-      joinedDate: '2026-10-20',
-      allergies: [],
-      dietaryGoals: ['Gizi Seimbang'],
-      targetCalories: 1800,
-    },
-    {
-      id: 'cst-1794419849764',
-      name: 'Raihan',
-      email: 'tugasraihan.69@gmail.com',
-      phone: '085745496617',
-      address: 'Jl. Sukarno Hatta No. 10, Malang',
-      type: 'Personal',
-      totalOrders: 0,
-      totalSpent: 0,
-      activeSubscription: 'Paket Bulanan Lengkap',
-      joinedDate: '2026-11-10',
-      allergies: [],
-      dietaryGoals: ['Defisit Kalori'],
-      targetCalories: 1800,
-    },
-    {
-      id: 'cst-1791734190821',
-      name: 'bintang',
-      email: 'bintangfatahillah12@gmail.com',
-      phone: '087797669180',
-      address: 'Malang',
-      type: 'Personal',
-      totalOrders: 0,
-      totalSpent: 0,
-      joinedDate: '2026-10-15',
-    },
-  ];
+  public customers: Customer[] = [];
 
   // Meals
   public getMeals(filter?: { category?: string; search?: string }) {
@@ -554,40 +512,7 @@ class NutriMealDatabase {
 
   public vouchers: VoucherPromo[] = [];
 
-  public activeSubscriptions: ActiveSubscription[] = [
-    {
-      id: 'sub-nael',
-      customerId: 'cst-1792473012910',
-      customerName: 'nael',
-      customerPhone: '08316194848',
-      packageName: 'Paket Bulanan Lengkap',
-      mealSlot: 'Siang & Malam',
-      deliveryTimeSlot: '11.30 – 13.00 WIB (Slot Utama)',
-      startDate: '2026-11-01',
-      endDate: '2026-11-30',
-      daysRemaining: 20,
-      totalDays: 30,
-      status: 'Aktif',
-      autoRenew: true,
-      address: 'Jl. Candi Mendut No. 5, Malang',
-    },
-    {
-      id: 'sub-raihan',
-      customerId: 'cst-1794419849764',
-      customerName: 'Raihan',
-      customerPhone: '085745496617',
-      packageName: 'Paket Bulanan Lengkap',
-      mealSlot: 'Siang & Malam',
-      deliveryTimeSlot: '11.30 – 13.00 WIB (Slot Utama)',
-      startDate: '2026-11-01',
-      endDate: '2026-11-30',
-      daysRemaining: 20,
-      totalDays: 30,
-      status: 'Aktif',
-      autoRenew: true,
-      address: 'Jl. Sukarno Hatta No. 10, Malang',
-    },
-  ];
+  public activeSubscriptions: ActiveSubscription[] = [];
 
   // Customers
   public getCustomers(search?: string) {

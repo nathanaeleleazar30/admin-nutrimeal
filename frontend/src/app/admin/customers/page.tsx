@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@/components/layout/admin-layout';
 import { Customer } from '@/lib/data-store';
 import {
@@ -42,9 +43,14 @@ interface CustomerPhysicalStats {
 }
 
 export default function AdminCustomersPage() {
+  const searchParams = useSearchParams();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+
+  useEffect(() => {
+    setSearch(searchParams.get('q') || '');
+  }, [searchParams]);
   const [typeFilter, setTypeFilter] = useState('Semua');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
@@ -130,38 +136,8 @@ export default function AdminCustomersPage() {
             <span>Data Pelanggan & Catatan Diet Katering</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Kelola profil pelanggan personal & kantor, preferensi diet, riwayat pesanan, serta catatan alergi medis untuk keamanan dapur.
+            Kelola profil pelanggan, preferensi diet, riwayat pesanan, serta catatan alergi medis untuk keamanan dapur.
           </p>
-        </div>
-      </div>
-
-      {/* Filter & Search */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto">
-          {['Semua', 'Personal', 'Korporat / Kantor', 'Keluarga'].map((type) => (
-            <button
-              key={type}
-              onClick={() => setTypeFilter(type)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                typeFilter === type
-                  ? 'bg-emerald-800 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-              }`}
-            >
-              {type}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Cari nama, kantor, alergi, diet..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-          />
         </div>
       </div>
 
@@ -191,17 +167,6 @@ export default function AdminCustomersPage() {
                       </p>
                     )}
                   </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      cust.type === 'Korporat / Kantor'
-                        ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                        : cust.type === 'Keluarga'
-                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}
-                  >
-                    {cust.type}
-                  </span>
                 </div>
 
                 {/* Contact info */}
@@ -299,8 +264,7 @@ export default function AdminCustomersPage() {
                     onClick={() => setSelectedCustomer(cust)}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition-colors text-xs"
                   >
-                    <Activity className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Fisik & Alamat</span>
+                    <span>Detail Alamat</span>
                   </button>
 
                   <a
@@ -336,12 +300,19 @@ export default function AdminCustomersPage() {
                   <div>
                     <h2 className="font-extrabold text-slate-900 text-base flex items-center gap-2">
                       <span>{selectedCustomer.name}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {selectedCustomer.type}
-                      </span>
                     </h2>
-                    <p className="text-xs text-slate-500">
-                      ID: {selectedCustomer.id} • Bergabung sejak {selectedCustomer.joinedDate}
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Bergabung sejak{' '}
+                      {selectedCustomer.joinedDate
+                        ? new Intl.DateTimeFormat('id-ID', {
+                            timeZone: 'Asia/Jakarta',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          }).format(new Date(selectedCustomer.joinedDate))
+                        : '-'}
+                      <span className="text-slate-300 mx-1.5">•</span>
+                      <span className="font-mono text-[10px] text-slate-400">{selectedCustomer.id}</span>
                     </p>
                   </div>
                 </div>
@@ -356,121 +327,31 @@ export default function AdminCustomersPage() {
 
               {/* Modal Body */}
               <div className="p-5 overflow-y-auto space-y-5 text-xs">
-                {/* Physical Health & BMI Section (From Mobile App Profile Detail) */}
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                      <Activity className="w-4 h-4 text-emerald-700" />
-                      <span>Data Fisik & Indeks Massa Tubuh (BMI Mobile Sync)</span>
-                    </h3>
-                    <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">
-                      Kepatuhan Diet: {stats.nutritionScore}%
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl">
-                      <span className="text-slate-400 block text-[10px]">Tinggi Badan</span>
-                      <span className="font-extrabold text-slate-900 text-sm">{stats.heightCm} cm</span>
-                    </div>
-                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl">
-                      <span className="text-slate-400 block text-[10px]">Berat Badan</span>
-                      <span className="font-extrabold text-slate-900 text-sm">{stats.weightKg} kg</span>
-                    </div>
-                    <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl">
-                      <span className="text-slate-400 block text-[10px]">Usia Pelanggan</span>
-                      <span className="font-extrabold text-slate-900 text-sm">{stats.age} tahun</span>
-                    </div>
-                    <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl">
-                      <span className="text-emerald-800 block text-[10px] font-semibold">Skor BMI</span>
-                      <span className="font-extrabold text-emerald-900 text-sm">{stats.bmi}</span>
-                      <span className="text-[9px] text-emerald-700 block font-bold mt-0.5">{stats.bmiCategory}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Dietary Target & Allergies */}
-                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                      <Heart className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Target Diet & Gizi:</span>
-                    </span>
-                    <span className="font-semibold text-emerald-800 bg-emerald-100/70 px-2 py-0.5 rounded text-[11px]">
-                      {selectedCustomer.dietaryGoals?.join(', ') || 'Gizi Seimbang'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
-                    <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                      <Flame className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Target Asupan Kalori:</span>
-                    </span>
-                    <span className="font-extrabold text-amber-800 text-xs">
-                      {selectedCustomer.targetCalories || 1800} kkal / hari
-                    </span>
-                  </div>
-
-                  {selectedCustomer.allergies && selectedCustomer.allergies.length > 0 && (
-                    <div className="border-t border-slate-200/60 pt-2">
-                      <span className="font-bold text-rose-700 text-xs flex items-center gap-1.5 mb-1">
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                        <span>Catatan Alergi Bahan Masakan:</span>
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {selectedCustomer.allergies.map((al, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 font-bold text-[10px]"
-                          >
-                            {al}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Multiple Saved Delivery Addresses (Matching Mobile App AddressScreen) */}
+                {/* Delivery Address from Customer Profile */}
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5 mb-2.5">
                     <Navigation className="w-4 h-4 text-emerald-700" />
-                    <span>Daftar Alamat Pengiriman Tersimpan (Buku Alamat Mobile)</span>
+                    <span>Alamat Pengiriman</span>
                   </h3>
 
-                  <div className="space-y-2.5">
-                    {addresses.map((addr, idx) => (
-                      <div
-                        key={idx}
-                        className={`p-3.5 rounded-xl border text-xs ${
-                          addr.isDefault
-                            ? 'bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-300'
-                            : 'bg-white border-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">{addr.label}</span>
-                            {addr.isDefault && (
-                              <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-800 text-white">
-                                Utama
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[11px] text-slate-500">{addr.phoneNumber}</span>
+                  {selectedCustomer.address && selectedCustomer.address !== 'Belum diisi' ? (
+                    <div className="p-3.5 rounded-xl border bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-300 text-xs">
+                      <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900">Alamat Utama</span>
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-800 text-white">
+                            Utama
+                          </span>
                         </div>
-
-                        <p className="text-slate-700 font-medium mt-1">{addr.fullAddress}</p>
-
-                        {addr.deliveryNote && (
-                          <div className="mt-2 p-2 bg-slate-50 rounded-lg text-[11px] text-slate-600 border border-slate-200/60 flex items-start gap-1.5">
-                            <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                            <span><b className="text-slate-700">Catatan Kurir:</b> {addr.deliveryNote}</span>
-                          </div>
-                        )}
+                        <span className="text-[11px] text-slate-500">{selectedCustomer.phone}</span>
                       </div>
-                    ))}
-                  </div>
+                      <p className="text-slate-700 font-medium mt-1">{selectedCustomer.address}</p>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                      Belum ada alamat pengiriman yang tersimpan.
+                    </div>
+                  )}
                 </div>
               </div>
 

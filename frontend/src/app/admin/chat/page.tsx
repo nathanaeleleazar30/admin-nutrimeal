@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -46,233 +46,46 @@ interface Conversation {
   messages: ChatMessage[];
 }
 
-const initialConversations: Conversation[] = [
-  {
-    id: 'conv-1',
-    customerName: 'Andi Pratama',
-    customerPhone: '+62 812-4491-0021',
-    customerType: 'Personal',
-    lastMessage: 'Siap Kak Andi!, catatan zero-waste sudah kami tambahkan 🌱',
-    lastTime: '10:21',
-    unreadCount: 0,
-    isOnline: true,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'admin',
-        text: 'Halo Andi! 👋 Selamat datang di layanan NutriCare! Saya Sarah dari tim Customer Care & Ahli Gizi NutriMeal. Ada kendala jadwal pengiriman katering, perubahan alamat, atau konsultasi menu diet yang bisa saya bantu hari ini?',
-        time: '10:15',
-        read: true,
-      },
-      {
-        id: 'm2',
-        sender: 'customer',
-        text: 'Halo Kak Sarah, besok siang jam 11:30 katering saya mau dialihkan ke kantor di SCBD Lot 18 lantai 12 apa masih sempat diproses? Soalnya pagi ada rapat dadakan.',
-        time: '10:17',
-        read: true,
-      },
-      {
-        id: 'm3',
-        sender: 'admin',
-        text: 'Tentu bisa Kak Andi! Perubahan alamat makan siang untuk besok kami terima maksimal pukul 19:00 WIB malam ini. Sudah kami catat dan update ke sistem kurir katering ya.',
-        time: '10:19',
-        read: true,
-        ticket: {
-          id: 'TKT-8842',
-          category: 'Ubah Alamat',
-          title: 'Tiket Perubahan Alamat Pengiriman SCBD',
-          details: 'Gedung SCBD Lot 18, Lantai 12 (Rapat). Slot: 11:30 - 13:00 WIB',
-          status: 'Terverifikasi',
-        },
-      },
-      {
-        id: 'm4',
-        sender: 'customer',
-        text: 'Mantap, terima kasih banyak Kak Sarah! Kurirnya tolong ingatkan jangan pakai sendok plastik ya, di kantor sudah ada cutlery.',
-        time: '10:20',
-        read: true,
-      },
-      {
-        id: 'm5',
-        sender: 'admin',
-        text: 'Siap Kak Andi!, catatan zero-waste (tanpa alat makan plastik) sudah kami tambahkan ke slip pengiriman kurir. Selamat beristirahat dan menikmati menu NutriMeal besok! 🌱',
-        time: '10:21',
-        read: true,
-      },
-    ],
-  },
-  {
-    id: 'conv-2',
-    customerName: 'Amanda Wijaya',
-    customerPhone: '+62 821-9980-1123',
-    customerType: 'Korporat / Kantor',
-    lastMessage: 'Kami butuh tambah 5 box untuk besok',
-    lastTime: '09:30',
-    unreadCount: 1,
-    isOnline: true,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'customer',
-        text: 'Selamat pagi NutriMeal! Saya dari PT Digita Kreasi Nusa.',
-        time: '09:20',
-        read: true,
-      },
-      {
-        id: 'm2',
-        sender: 'admin',
-        text: 'Selamat pagi Kak Amanda! Ada yang bisa kami bantu untuk pesanan katering kantor?',
-        time: '09:22',
-        read: true,
-      },
-      {
-        id: 'm3',
-        sender: 'customer',
-        text: 'Kami butuh tambah 5 box untuk besok',
-        time: '09:30',
-        read: false,
-      },
-    ],
-  },
-  {
-    id: 'conv-3',
-    customerName: 'Bambang Prakoso',
-    customerPhone: '+62 813-7720-9944',
-    customerType: 'Personal',
-    lastMessage: 'Terima kasih, makanannya enak sekali!',
-    lastTime: '08:15',
-    unreadCount: 0,
-    isOnline: false,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'customer',
-        text: 'Halo, pesanan saya sudah terima ya.',
-        time: '08:10',
-        read: true,
-      },
-      {
-        id: 'm2',
-        sender: 'admin',
-        text: 'Alhamdulillah! Senang mendengarnya Kak Bambang. Selamat menikmati!',
-        time: '08:12',
-        read: true,
-      },
-      {
-        id: 'm3',
-        sender: 'customer',
-        text: 'Terima kasih, makanannya enak sekali!',
-        time: '08:15',
-        read: true,
-      },
-    ],
-  },
-  {
-    id: 'conv-4',
-    customerName: 'dr. Hendra Salim',
-    customerPhone: '+62 856-1109-3321',
-    customerType: 'Personal',
-    lastMessage: 'Tolong pastikan menu saya rendah natrium ya',
-    lastTime: 'Kemarin',
-    unreadCount: 0,
-    isOnline: false,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'customer',
-        text: 'Halo admin, saya punya kondisi medis hipertensi.',
-        time: '16:00',
-        read: true,
-      },
-      {
-        id: 'm2',
-        sender: 'customer',
-        text: 'Tolong pastikan menu saya rendah natrium ya',
-        time: '16:02',
-        read: true,
-      },
-      {
-        id: 'm3',
-        sender: 'admin',
-        text: 'Tentu Dok! Kami sudah catat di catatan dapur: sangat rendah natrium, maksimal 2g per porsi. Akan kami prioritaskan.',
-        time: '16:10',
-        read: true,
-      },
-    ],
-  },
-  {
-    id: 'conv-5',
-    customerName: 'Citra Kirana (PT Maju)',
-    customerPhone: '+62 821-6577-8898',
-    customerType: 'Korporat / Kantor',
-    lastMessage: 'Untuk event rapat besok 50 pax konfirmasi dulu',
-    lastTime: 'Kemarin',
-    unreadCount: 0,
-    isOnline: false,
-    messages: [
-      {
-        id: 'm1',
-        sender: 'customer',
-        text: 'Halo NutriMeal, kami dari PT Maju Bersama.',
-        time: '14:00',
-        read: true,
-      },
-      {
-        id: 'm2',
-        sender: 'customer',
-        text: 'Untuk event rapat besok 50 pax konfirmasi dulu',
-        time: '14:05',
-        read: true,
-      },
-      {
-        id: 'm3',
-        sender: 'admin',
-        text: 'Siap Kak Citra! Kami konfirmasi 50 pax prasmanan buffet set untuk event rapat PT Maju Bersama besok. Tim dapur sudah siap.',
-        time: '14:20',
-        read: true,
-      },
-    ],
-  },
-];
+const initialConversations: Conversation[] = [];
 
 const quickServiceChips = [
   {
-    label: '📍 Ubah Alamat Pengiriman',
+    label: 'ðŸ“ Ubah Alamat Pengiriman',
     text: 'Tentu bisa! Perubahan alamat makan siang untuk besok kami terima maksimal pukul 19:00 WIB malam ini. Sudah kami catat dan update ke sistem kurir katering ya.',
     ticketCategory: 'Ubah Alamat' as const,
     ticketTitle: 'Tiket Perubahan Alamat Pengiriman',
     ticketDetails: 'Alamat tujuan dialihkan sesuai permintaan pelanggan. Kurir telah diinfokan.',
   },
   {
-    label: '⚡ Ganti Jadwal Makan Siang',
+    label: 'âš¡ Ganti Jadwal Makan Siang',
     text: 'Jadwal makan siang Anda berhasil dimajukan ke pukul 11:30 WIB. Tim dapur telah memprioritaskan pesanan Anda.',
     ticketCategory: 'Jadwal Makan' as const,
     ticketTitle: 'Tiket Perubahan Jadwal Makan Siang',
     ticketDetails: 'Slot waktu diperbarui menjadi 11:30 - 12:30 WIB.',
   },
   {
-    label: '🛵 Cek Posisi Kurir Hari Ini',
+    label: 'ðŸ›µ Cek Posisi Kurir Hari Ini',
     text: 'Kurir Budi Santoso saat ini sedang dalam perjalanan menuju lokasi Anda. Estimasi tiba dalam 15-20 menit.',
     ticketCategory: 'Cek Kurir' as const,
     ticketTitle: 'Informasi Tracking Posisi Kurir',
     ticketDetails: 'Kurir Budi Santoso (Motor 01) - Dalam pengantaran.',
   },
   {
-    label: '⏸ Pause Langganan Weekend',
+    label: 'â¸ Pause Langganan Weekend',
     text: 'Permintaan jeda (pause) langganan untuk akhir pekan telah aktif. Kuota makan Anda tidak berkurang dan otomatis diperpanjang ke minggu depan.',
     ticketCategory: 'Pause Langganan' as const,
     ticketTitle: 'Tiket Jeda (Pause) Langganan Katering',
     ticketDetails: 'Langganan dijeda untuk Sabtu-Minggu. Kuota aman.',
   },
   {
-    label: '📋 Konsultasi Alergi Menu',
+    label: 'ðŸ“‹ Konsultasi Alergi Menu',
     text: 'Catatan alergi Anda sudah kami verifikasi dengan Chef Ahli Gizi. Kami pastikan hidangan bebas dari alergen yang Anda sebutkan.',
     ticketCategory: 'Konsultasi Alergi' as const,
     ticketTitle: 'Konfirmasi Pantangan Alergi Medis Dapur',
     ticketDetails: 'Bebas gluten / seafood sesuai instruksi profil pelanggan.',
   },
   {
-    label: '📄 Minta Invoice Langganan',
+    label: 'ðŸ“„ Minta Invoice Langganan',
     text: 'Invoice resmi pembayaran langganan katering telah kami buat dan link unduhannya telah tersedia.',
     ticketCategory: 'Invoice' as const,
     ticketTitle: 'Invoice Resmi Katering NutriMeal',
@@ -518,7 +331,7 @@ export default function AdminChatPage() {
                   <p className="text-[11px] text-slate-500 flex items-center gap-1">
                     <Phone className="w-3 h-3" />
                     <span>{selectedConv.customerPhone}</span>
-                    <span className="mx-1">•</span>
+                    <span className="mx-1">â€¢</span>
                     <span className={selectedConv.isOnline ? 'text-emerald-600 font-semibold' : 'text-slate-400'}>
                       {selectedConv.isOnline ? 'Online' : 'Offline'}
                     </span>

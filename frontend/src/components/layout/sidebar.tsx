@@ -11,12 +11,12 @@ import {
   ShoppingBag,
   Users,
   BarChart3,
-  Settings,
   Leaf,
   LogOut,
   Bell,
   MessageSquare,
   Calendar,
+  CalendarDays,
   HelpCircle,
   Ticket,
 } from 'lucide-react';
@@ -31,6 +31,11 @@ const mainMenuItems = [
     name: 'Kelola Menu',
     href: '/admin/menu',
     icon: UtensilsCrossed,
+  },
+  {
+    name: 'Jadwal Menu Mingguan',
+    href: '/admin/menu-schedule',
+    icon: CalendarDays,
   },
   {
     name: 'Paket Langganan',
@@ -66,7 +71,6 @@ const mainMenuItems = [
     name: 'Notifikasi',
     href: '/admin/notifications',
     icon: Bell,
-    badge: 3,
   },
   {
     name: 'Laporan Penjualan',
@@ -80,11 +84,6 @@ const systemMenuItems = [
     name: 'FAQ & Bantuan',
     href: '/admin/faq',
     icon: HelpCircle,
-  },
-  {
-    name: 'Pengaturan Katering',
-    href: '/admin/settings',
-    icon: Settings,
   },
 ];
 

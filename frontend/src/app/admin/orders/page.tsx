@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AdminLayout } from '@/components/layout/admin-layout';
 import { CateringOrder } from '@/lib/data-store';
 import { NewOrderModal } from '@/components/modals/new-order-modal';
@@ -23,6 +24,7 @@ import {
 import Link from 'next/link';
 
 export default function AdminOrdersPage() {
+  const searchParams = useSearchParams();
   const [orders, setOrders] = useState<CateringOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [isNewOrderModalOpen, setIsNewOrderModalOpen] = useState(false);
@@ -31,7 +33,16 @@ export default function AdminOrdersPage() {
   // Filters (Initial Shift Filter concept)
   const [batchFilter, setBatchFilter] = useState<'Semua' | 'Pagi/Siang' | 'Sore/Malam'>('Semua');
   const [dayFilter, setDayFilter] = useState<string>('Semua Hari');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') || '');
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setSearchQuery(q);
+    } else {
+      setSearchQuery('');
+    }
+  }, [searchParams]);
 
   // Pagination to prevent long scrolling
   const [currentPage, setCurrentPage] = useState<number>(1);

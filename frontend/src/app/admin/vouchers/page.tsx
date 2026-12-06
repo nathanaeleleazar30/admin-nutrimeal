@@ -35,7 +35,7 @@ export default function AdminVouchersPage() {
   const [formDiscountValue, setFormDiscountValue] = useState(15000);
   const [formMaxDiscount, setFormMaxDiscount] = useState<number | undefined>(undefined);
   const [formMinSpend, setFormMinSpend] = useState(75000);
-  const [formCategoryTag, setFormCategoryTag] = useState('✓ Semua Menu Diet & Katering');
+  const [formCategoryTag, setFormCategoryTag] = useState('Diskon Menu');
   const [formBadgeText, setFormBadgeText] = useState('REKOMENDASI');
   const [formQuota, setFormQuota] = useState(100);
   const [formValidUntil, setFormValidUntil] = useState('2026-12-31');
@@ -66,7 +66,7 @@ export default function AdminVouchersPage() {
     setFormDiscountValue(15000);
     setFormMaxDiscount(undefined);
     setFormMinSpend(75000);
-    setFormCategoryTag('✓ Semua Menu Diet & Katering');
+    setFormCategoryTag('Diskon Menu');
     setFormBadgeText('');
     setFormQuota(100);
     setFormValidUntil('2026-12-31');
@@ -84,7 +84,7 @@ export default function AdminVouchersPage() {
     setFormCategoryTag(v.categoryTag);
     setFormBadgeText(v.badgeText || '');
     setFormQuota(v.quota);
-    setFormValidUntil(v.validUntil);
+    setFormValidUntil(v.validUntil ? String(v.validUntil).slice(0, 10) : '2026-12-31');
     setIsModalOpen(true);
   };
 
@@ -221,7 +221,7 @@ export default function AdminVouchersPage() {
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
             <Ticket className="w-6 h-6" />
@@ -229,7 +229,6 @@ export default function AdminVouchersPage() {
           <div>
             <p className="text-xs font-medium text-slate-500">Voucher Aktif</p>
             <h3 className="text-xl font-black text-slate-900">{activeCount} Promo</h3>
-            <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">Tersedia di checkout mobile</p>
           </div>
         </div>
 
@@ -240,18 +239,6 @@ export default function AdminVouchersPage() {
           <div>
             <p className="text-xs font-medium text-slate-500">Total Digunakan Pelanggan</p>
             <h3 className="text-xl font-black text-slate-900">{totalUsed} Kali</h3>
-            <p className="text-[11px] text-amber-600 font-semibold mt-0.5">Meningkatkan konversi repeat order</p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">Sinkronisasi Mobile</p>
-            <h3 className="text-xl font-black text-slate-900">Tersambung</h3>
-            <p className="text-[11px] text-blue-600 font-semibold mt-0.5">Sinkron otomatis dengan Keranjang & Checkout</p>
           </div>
         </div>
       </div>
@@ -259,7 +246,7 @@ export default function AdminVouchersPage() {
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
         <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto">
-          {['Semua', 'Aktif', 'Ongkir', 'Diskon', 'Cashback', 'Nonaktif'].map((type) => (
+          {['Semua', 'Ongkir', 'Diskon'].map((type) => (
             <button
               key={type}
               onClick={() => setFilterType(type)}
@@ -358,21 +345,6 @@ export default function AdminVouchersPage() {
                         <h3 className="font-bold text-slate-900 text-sm mt-1">{voucher.title}</h3>
                       </div>
                     </div>
-
-                    {/* Status Toggle Switch */}
-                    <button
-                      onClick={() => handleToggleStatus(voucher.id)}
-                      title={voucher.isActive ? 'Klik untuk nonaktifkan' : 'Klik untuk aktifkan'}
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        voucher.isActive ? 'bg-emerald-600' : 'bg-slate-300'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                          voucher.isActive ? 'translate-x-4' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
                   </div>
 
                   {/* Conditions & Details */}
@@ -403,7 +375,14 @@ export default function AdminVouchersPage() {
                       <span className="text-slate-400 text-[11px] block">Berlaku Hingga:</span>
                       <span className="font-semibold text-slate-700 flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-slate-400" />
-                        {voucher.validUntil}
+                        {voucher.validUntil
+                          ? new Intl.DateTimeFormat('id-ID', {
+                              timeZone: 'Asia/Jakarta',
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            }).format(new Date(voucher.validUntil))
+                          : '-'}
                       </span>
                     </div>
                   </div>
@@ -505,7 +484,6 @@ export default function AdminVouchersPage() {
                     <option value="nominal">Potongan Nominal (Rp)</option>
                     <option value="percent">Persentase Diskon (%)</option>
                     <option value="free_shipping">Gratis Ongkir</option>
-                    <option value="cashback">Cashback Koin Sehat</option>
                   </select>
                 </div>
               </div>
@@ -570,15 +548,16 @@ export default function AdminVouchersPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">
-                    Kategori / Tag
+                    Kategori Voucher
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: NutriPay / Saldo"
+                  <select
                     value={formCategoryTag}
                     onChange={(e) => setFormCategoryTag(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
-                  />
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 bg-white"
+                  >
+                    <option value="Diskon Menu">Diskon Menu</option>
+                    <option value="Gratis Ongkir">Gratis Ongkir</option>
+                  </select>
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">

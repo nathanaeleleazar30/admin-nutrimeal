@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const defaultPool = require('../lib/db');
 const defaultMidtrans = require('../lib/midtrans');
 const defaultNotificationService = require('../lib/notificationService');
+const { resolveDeliveryBatch, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const SHIPPING_FEE_IDR = 10000;
 const TAX_RATE = 0.05;
@@ -253,6 +254,7 @@ function createPaymentModel({
   pool = defaultPool,
   midtrans = defaultMidtrans,
   notificationService = defaultNotificationService,
+  getNow = () => new Date(),
 } = {}) {
   async function calculateQuote({ items, package_id, voucher_code }, queryExecutor = pool) {
     const hasItems = Array.isArray(items) && items.length > 0;
@@ -1032,11 +1034,28 @@ function createPaymentModel({
     const providerOrderId = orderId;
     const midtransIdempotencyKey = crypto.randomUUID();
 
+    const deliveryBatch = resolveDeliveryBatch({
+      deliveryBatch: body?.delivery_batch,
+      deliverySchedule: body?.delivery_schedule,
+      items: quote.items,
+    });
     const deliverySchedule = String(
       body?.delivery_schedule ||
-        (quote.isSubscription ? 'Senin, 11:30 WIB (Makan Siang & Malam)' : '11:30 - 13:00 WIB')
+        (quote.isSubscription
+          ? 'Senin, 11:30 WIB (Makan Siang & Malam)'
+          : deliveryBatch === 'Sore/Malam'
+          ? '17:00 - 18:30 WIB'
+          : '11:30 - 13:00 WIB')
     );
-    const deliveryBatch = body?.delivery_batch === 'Sore/Malam' ? 'Sore/Malam' : 'Pagi/Siang';
+
+    if (!quote.isSubscription) {
+      validateCheckoutWindow({
+        deliveryBatch,
+        deliverySchedule,
+        items: quote.items,
+        now: getNow(),
+      });
+    }
     const day = String(body?.day || 'Senin');
 
     const chargePayload = {

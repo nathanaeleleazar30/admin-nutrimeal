@@ -1,6 +1,15 @@
 const orderModel = require('../model/orderModel');
+const { getCheckoutSlotsStatus, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const orderController = {
+  // GET /api/orders/checkout-slots
+  async getCheckoutSlots(req, res) {
+    return res.status(200).json({
+      success: true,
+      data: getCheckoutSlotsStatus(),
+    });
+  },
+
   // GET /api/orders
   async getAll(req, res, next) {
     try {
@@ -76,6 +85,21 @@ const orderController = {
 
       const safeBody = { ...req.body };
       if (!isAdmin) {
+        if (!req.body.package_id) {
+          try {
+            safeBody.delivery_batch = validateCheckoutWindow({
+              deliveryBatch: req.body.delivery_batch,
+              deliverySchedule: req.body.delivery_schedule,
+              items: req.body.items,
+            });
+          } catch (windowErr) {
+            return res.status(windowErr.statusCode || 400).json({
+              success: false,
+              error_code: windowErr.errorCode || 'CHECKOUT_WINDOW_CLOSED',
+              message: windowErr.message,
+            });
+          }
+        }
         safeBody.payment_status = requestedPaymentStatus === 'COD' ? 'COD' : 'Menunggu Pembayaran';
         safeBody.status = safeBody.payment_status === 'COD' ? 'Diterima' : 'Menunggu Pembayaran';
       } else {

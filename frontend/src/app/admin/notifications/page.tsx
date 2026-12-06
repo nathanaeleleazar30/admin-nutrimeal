@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -30,88 +30,7 @@ interface Notification {
   actionHref?: string;
 }
 
-const initialNotifications: Notification[] = [
-  {
-    id: 'n-1',
-    type: 'order',
-    title: 'Pesanan Baru Masuk',
-    body: 'Rian Kusuma memesan Grilled Chicken + Salad Brokoli (1 Porsi) — Shift Pagi/Siang Senin.',
-    time: '5 menit lalu',
-    isRead: false,
-    category: 'Pesanan',
-    actionLabel: 'Lihat Pesanan',
-    actionHref: '/admin/orders',
-  },
-  {
-    id: 'n-2',
-    type: 'order',
-    title: 'Pesanan Korporat Masuk',
-    body: 'PT Digita Kreasi Nusa (Amanda Putri) memesan Paket Makan Siang Kantor 15 Box untuk Selasa.',
-    time: '12 menit lalu',
-    isRead: false,
-    category: 'Pesanan',
-    actionLabel: 'Lihat Detail',
-    actionHref: '/admin/orders',
-  },
-  {
-    id: 'n-3',
-    type: 'delivery',
-    title: 'Batch Pagi/Siang Selesai Terkirim',
-    body: '96 box katering berhasil diantar oleh Budi Santoso - Motor 01. Semua pelanggan shift siang telah terlayani.',
-    time: '1 jam lalu',
-    isRead: false,
-    category: 'Pengiriman',
-    actionLabel: 'Lihat Jadwal',
-    actionHref: '/admin/schedule',
-  },
-  {
-    id: 'n-4',
-    type: 'system',
-    title: 'Konfirmasi Batch Sore Diperlukan',
-    body: 'Kuantitas stok ayam fillet untuk batch sore/malam perlu dikonfirmasi sebelum pukul 15:00 WIB hari ini.',
-    time: '2 jam lalu',
-    isRead: true,
-    category: 'Sistem',
-  },
-  {
-    id: 'n-5',
-    type: 'review',
-    title: 'Review Baru dari Pelanggan',
-    body: 'Kevin Tan memberikan rating ⭐⭐⭐⭐⭐ untuk Grilled Chicken. Komentar: "Rasanya enak dan pengiriman tepat waktu!"',
-    time: '3 jam lalu',
-    isRead: true,
-    category: 'Promo',
-  },
-  {
-    id: 'n-6',
-    type: 'order',
-    title: 'Pesanan Jeda (Pause) Diterima',
-    body: 'Dimas Pratama menjeda langganan Paket Diet Sehat Mingguan untuk hari Rabu. Porsi dikembalikan ke stok.',
-    time: '4 jam lalu',
-    isRead: true,
-    category: 'Pesanan',
-  },
-  {
-    id: 'n-7',
-    type: 'delivery',
-    title: 'Perpanjangan Langganan Otomatis',
-    body: 'Citra Kirana (PT Maju Bersama) berhasil perpanjang Paket Prasmanan Rapat untuk bulan depan — Rp 48.500.000.',
-    time: '5 jam lalu',
-    isRead: true,
-    category: 'Pengiriman',
-  },
-  {
-    id: 'n-8',
-    type: 'system',
-    title: 'Laporan Mingguan Siap',
-    body: 'Rekap laporan penjualan mingguan (Okt W3) telah tersedia. Total omset Rp 18.500.000 dengan 1.428 porsi terdistribusi.',
-    time: '1 hari lalu',
-    isRead: true,
-    category: 'Sistem',
-    actionLabel: 'Lihat Laporan',
-    actionHref: '/admin/reports',
-  },
-];
+const initialNotifications: Notification[] = [];
 
 const categoryFilters: NotifCategory[] = ['Semua', 'Pesanan', 'Pengiriman', 'Sistem', 'Promo'];
 
@@ -289,7 +208,7 @@ export default function AdminNotificationsPage() {
                         href={notif.actionHref}
                         className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
                       >
-                        {notif.actionLabel} →
+                        {notif.actionLabel} â†’
                       </a>
                     )}
                   </div>
@@ -302,7 +221,7 @@ export default function AdminNotificationsPage() {
 
       {/* Footer Summary */}
       <div className="text-center text-xs text-slate-400 pb-2">
-        Menampilkan <span className="font-semibold text-slate-600">{filtered.length}</span> notifikasi •{' '}
+        Menampilkan <span className="font-semibold text-slate-600">{filtered.length}</span> notifikasi â€¢{' '}
         <span className="font-semibold text-emerald-700">{unreadCount} belum dibaca</span>
       </div>
     </AdminLayout>
