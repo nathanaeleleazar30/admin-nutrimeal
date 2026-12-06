@@ -50,6 +50,7 @@ const paymentController = {
           code: error.errorCode || undefined,
           message: error.message,
           ...(error.payment ? { data: error.payment } : {}),
+          ...(error.availability ? { availability: error.availability } : {}),
         });
       }
       next(error);

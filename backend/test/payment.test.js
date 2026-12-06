@@ -20,7 +20,19 @@ function createMockDbState({ simulateDuplicateInsert = false } = {}) {
       calories: 520,
       price: 45000,
       image_url: '/uploads/chicken.jpg',
+      schedule: 'Setiap Hari',
       delivery_time: '11:30 - 13:00 WIB',
+      is_available: 1,
+    },
+    {
+      id: 'meal-rabu',
+      name: 'Pepes Tongkol Rabu',
+      category: 'Ikan',
+      calories: 480,
+      price: 42000,
+      image_url: '/uploads/pepes.jpg',
+      schedule: 'Setiap Hari Rabu',
+      delivery_time: '12:00 - 13:00 WIB',
       is_available: 1,
     },
     {
@@ -444,7 +456,7 @@ test('idempotency enforces UUID v4, request_hash mismatch (422), creating proces
     pool: state.pool,
     midtrans: realMidtrans,
     notificationService: { sendToCustomer: async () => {} },
-    getNow: () => new Date('2026-12-06T03:00:00.000Z'), // 10:00 WIB
+    getNow: () => new Date('2026-12-07T03:00:00.000Z'), // Senin 10:00 WIB
   });
 
   // Non-UUID key rejected
@@ -574,7 +586,7 @@ test('202 / timeout on charge recovers via same Midtrans Idempotency-Key without
     pool: state.pool,
     midtrans: mockMidtrans,
     notificationService: { sendToCustomer: async () => {} },
-    getNow: () => new Date('2026-12-06T03:00:00.000Z'), // 10:00 WIB
+    getNow: () => new Date('2026-12-07T03:00:00.000Z'), // Senin 10:00 WIB
   });
 
   const payment = await model.createQrisPayment({
@@ -635,7 +647,7 @@ test('webhook signature validation, idempotent settlement, and anti-downgrade gu
         notificationsSent += 1;
       },
     },
-    getNow: () => new Date('2026-12-06T03:00:00.000Z'), // 10:00 WIB
+    getNow: () => new Date('2026-12-07T03:00:00.000Z'), // Senin 10:00 WIB
   });
 
   const payment = await model.createQrisPayment({
@@ -730,7 +742,7 @@ test('cancelPayment returns 409 Conflict if Midtrans reports already settled', a
     pool: state.pool,
     midtrans: mockMidtrans,
     notificationService: { sendToCustomer: async () => {} },
-    getNow: () => new Date('2026-12-06T03:00:00.000Z'), // 10:00 WIB
+    getNow: () => new Date('2026-12-07T03:00:00.000Z'), // Senin 10:00 WIB
   });
 
   const payment = await model.createQrisPayment({
@@ -789,47 +801,71 @@ test('POST /api/orders rejects payment_status Lunas from customer or unauthentic
   assert.equal(custRes.statusCode, 403);
 });
 
-test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 WIB) windows', async () => {
-  const { validateCheckoutWindow, getCheckoutSlotsStatus } = require('../src/lib/checkoutSchedule');
+test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 WIB) windows and meal days', async () => {
+  const {
+    validateCheckoutWindow,
+    getCheckoutSlotsStatus,
+    getMealOrderAvailability,
+  } = require('../src/lib/checkoutSchedule');
 
-  const wib = (hh, mm) => new Date(Date.UTC(2026, 11, 6, hh - 7, mm, 0));
+  // 7 Des 2026 adalah hari Senin
+  const wibMon = (hh, mm) => new Date(Date.UTC(2026, 11, 7, hh - 7, mm, 0));
 
   // Makan Siang: 00:00 - 12:00 WIB
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wib(0, 0) }), 'Pagi/Siang');
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wib(12, 0) }), 'Pagi/Siang');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(0, 0) }), 'Pagi/Siang');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(12, 0) }), 'Pagi/Siang');
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wib(12, 1) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(12, 1) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wib(15, 0) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(15, 0) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
 
   // Makan Malam: 13:00 - 18:30 WIB
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wib(13, 0) }), 'Sore/Malam');
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wib(18, 30) }), 'Sore/Malam');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(13, 0) }), 'Sore/Malam');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(18, 30) }), 'Sore/Malam');
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wib(12, 45) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(12, 45) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wib(18, 31) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(18, 31) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
 
   // Slot status helper
-  const statusAt14 = getCheckoutSlotsStatus(wib(14, 0));
+  const statusAt14 = getCheckoutSlotsStatus(wibMon(14, 0));
   assert.equal(statusAt14.slots['Pagi/Siang'].is_open, false);
   assert.equal(statusAt14.slots['Sore/Malam'].is_open, true);
 
-  // createQrisPayment rejects lunch checkout at 19:00 WIB
+  // Per-meal availability: Menu hari Rabu dicek hari Senin 10:00 WIB -> terkunci dengan info Rabu, 9 Des 2026 • 00:00 - 12:00 WIB
+  const wedAvailOnMon = getMealOrderAvailability(
+    { name: 'Pepes Tongkol', schedule: 'Setiap Hari Rabu', delivery_time: '12:00 - 13:00 WIB' },
+    wibMon(10, 0)
+  );
+  assert.equal(wedAvailOnMon.can_order_now, false);
+  assert.equal(wedAvailOnMon.next_available_day, 'Rabu');
+  assert.equal(wedAvailOnMon.next_available_date, '2026-12-09');
+  assert.equal(wedAvailOnMon.next_available_time, '00:00 - 12:00 WIB');
+  assert.equal(wedAvailOnMon.next_available_label, 'Rabu, 9 Des 2026 • 00:00 - 12:00 WIB');
+
+  // Menu Belum Dijadwalkan
+  const unscheduledAvail = getMealOrderAvailability(
+    { name: 'Menu Baru', schedule: 'Belum Dijadwalkan', delivery_time: '12:00 - 13:00 WIB' },
+    wibMon(10, 0)
+  );
+  assert.equal(unscheduledAvail.can_order_now, false);
+  assert.equal(unscheduledAvail.next_available_label, 'Belum dijadwalkan');
+
+  // createQrisPayment rejects lunch checkout at 19:00 WIB & rejects Wednesday meal on Monday 10:00 WIB
   const state = createMockDbState();
   const modelAt19 = createPaymentModel({
     pool: state.pool,
     midtrans: { async chargeQris() { throw new Error('Should not charge'); } },
     notificationService: { sendToCustomer: async () => {} },
-    getNow: () => wib(19, 0),
+    getNow: () => wibMon(19, 0),
   });
 
   await assert.rejects(
@@ -845,5 +881,30 @@ test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 
         },
       }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
+  );
+
+  const modelAtMon10 = createPaymentModel({
+    pool: state.pool,
+    midtrans: { async chargeQris() { throw new Error('Should not charge'); } },
+    notificationService: { sendToCustomer: async () => {} },
+    getNow: () => wibMon(10, 0),
+  });
+
+  await assert.rejects(
+    () =>
+      modelAtMon10.createQrisPayment({
+        customerId: 'cst-a',
+        body: {
+          idempotency_key: crypto.randomUUID(),
+          items: [{ meal_id: 'meal-rabu', qty: 1 }],
+          delivery_batch: 'Pagi/Siang',
+          customer_phone: '08123456789',
+          customer_address: 'Jl. Malang No. 5',
+        },
+      }),
+    (err) =>
+      err.statusCode === 400 &&
+      err.errorCode === 'CHECKOUT_WINDOW_CLOSED' &&
+      err.availability?.next_available_day === 'Rabu'
   );
 });

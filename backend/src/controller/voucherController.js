@@ -1,4 +1,27 @@
 const voucherModel = require('../model/voucherModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
+const notificationService = require('../lib/notificationService');
+
+async function notifyPromoBroadcast(voucher) {
+  if (!voucher || !Number(voucher.is_active)) return;
+  try {
+    const discountLabel =
+      voucher.discount_type === 'percent'
+        ? `Diskon ${voucher.discount_value}%`
+        : voucher.discount_type === 'free_shipping'
+        ? 'Gratis Ongkir'
+        : `Potongan Rp ${Number(voucher.discount_value || 0).toLocaleString('id-ID')}`;
+
+    await notificationService.broadcast({
+      title: `Promo Baru: ${voucher.code}! 🎉`,
+      body: `${voucher.title} (${discountLabel}). Gunakan kode ${voucher.code} saat checkout!`,
+      route: '/voucher',
+      type: 'promo',
+    });
+  } catch (err) {
+    console.warn('⚠️ Gagal broadcast notifikasi promo voucher:', err.message);
+  }
+}
 
 const voucherController = {
   // GET /api/vouchers
@@ -75,6 +98,13 @@ const voucherController = {
       }
 
       const newVoucher = await voucherModel.create(req.body);
+      await notifyPromoBroadcast(newVoucher);
+      await adminNotificationModel.create({
+        type: 'voucher',
+        title: `Voucher Baru: ${newVoucher.code}`,
+        body: newVoucher.title,
+        route: '/admin/vouchers',
+      });
       res.status(201).json({
         success: true,
         message: 'Voucher berhasil dibuat',
@@ -89,12 +119,16 @@ const voucherController = {
   async update(req, res, next) {
     try {
       const { id } = req.params;
+      const before = await voucherModel.getById(id);
       const updated = await voucherModel.update(id, req.body);
       if (!updated) {
         return res.status(404).json({
           success: false,
           message: `Voucher dengan ID ${id} tidak ditemukan`,
         });
+      }
+      if (before && !Number(before.is_active) && Number(updated.is_active)) {
+        await notifyPromoBroadcast(updated);
       }
       res.status(200).json({
         success: true,
@@ -116,6 +150,9 @@ const voucherController = {
           success: false,
           message: `Voucher dengan ID ${id} tidak ditemukan`,
         });
+      }
+      if (Number(toggled.is_active)) {
+        await notifyPromoBroadcast(toggled);
       }
       res.status(200).json({
         success: true,

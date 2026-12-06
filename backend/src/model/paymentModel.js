@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const defaultPool = require('../lib/db');
 const defaultMidtrans = require('../lib/midtrans');
 const defaultNotificationService = require('../lib/notificationService');
+const defaultAdminNotification = require('../model/adminNotificationModel');
 const { resolveDeliveryBatch, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const SHIPPING_FEE_IDR = 10000;
@@ -254,6 +255,7 @@ function createPaymentModel({
   pool = defaultPool,
   midtrans = defaultMidtrans,
   notificationService = defaultNotificationService,
+  adminNotification = defaultAdminNotification,
   getNow = () => new Date(),
 } = {}) {
   async function calculateQuote({ items, package_id, voucher_code }, queryExecutor = pool) {
@@ -331,7 +333,7 @@ function createPaymentModel({
     const mealIds = Array.from(qtyByMealId.keys());
     const placeholders = mealIds.map(() => '?').join(', ');
     const [mealRows] = await queryExecutor.query(
-      `SELECT id, name, category, calories, price, image_url, delivery_time, is_available FROM meals WHERE id IN (${placeholders})`,
+      `SELECT id, name, category, calories, price, image_url, schedule, delivery_time, is_available FROM meals WHERE id IN (${placeholders})`,
       mealIds
     );
 
@@ -365,6 +367,7 @@ function createPaymentModel({
         qty,
         line_total: lineTotal,
         image_url: meal.image_url || '',
+        schedule: meal.schedule !== undefined ? meal.schedule : 'Setiap Hari',
         delivery_time: meal.delivery_time || '12:00 - 13:00 WIB',
       });
     }
@@ -681,6 +684,14 @@ function createPaymentModel({
 
     // Kirim notifikasi setelah transaksi commit sukses (maksimal SEKALI)
     if (shouldSendPaidNotification && notificationPayload) {
+      if (pool === defaultPool && adminNotification?.create) {
+        await adminNotification.create({
+          type: 'order',
+          title: `Pembayaran QRIS Lunas #${payment.order_id}`,
+          body: `${snapshot.delivery?.customer_name || 'Pelanggan'} • Rp ${Math.round(Number(payment.gross_amount || 0)).toLocaleString('id-ID')}`,
+          route: '/admin/orders',
+        });
+      }
       try {
         await notificationService.sendToCustomer(notificationPayload);
       } catch (notifErr) {

@@ -36,7 +36,7 @@ export default function AdminMenuPage() {
   const [formTags, setFormTags] = useState('');
   const [formDeliveryTime, setFormDeliveryTime] = useState('12:00 - 13:00 WIB');
   const [formDescription, setFormDescription] = useState('');
-  const [formSchedule, setFormSchedule] = useState('Setiap Hari');
+  const [formSchedule, setFormSchedule] = useState('Belum Dijadwalkan');
   const [formProtein, setFormProtein] = useState('35g');
   const [formFat, setFormFat] = useState('12g');
   const [formCarbs, setFormCarbs] = useState('45g');
@@ -123,7 +123,7 @@ export default function AdminMenuPage() {
     setFormTags('Dada Ayam Panggang, Brokoli Kukus');
     setFormDeliveryTime('12:00 - 13:00 WIB');
     setFormDescription('');
-    setFormSchedule('Setiap Hari');
+    setFormSchedule('Belum Dijadwalkan');
     setFormProtein('35g');
     setFormFat('12g');
     setFormCarbs('45g');
@@ -273,10 +273,10 @@ export default function AdminMenuPage() {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <Utensils className="w-6 h-6 text-emerald-800" />
-            <span>Kelola Menu &amp; Nilai Gizi</span>
+            <span>Kelola Menu (Semua Menu)</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Atur galeri menu masakan harian, diskon promo, tag bahan gizi, jadwal rotasi masak, dan estimasi waktu kirim katering (Sinkron dengan Aplikasi Mobile NutriMeal).
+            Atur katalog seluruh menu yang tampil di galeri aplikasi mobile. Penjadwalan hari (Senin–Jumat) dan sesi (Siang/Malam) diatur di halaman Jadwal Menu Mingguan.
           </p>
         </div>
 
@@ -354,11 +354,6 @@ export default function AdminMenuPage() {
                     <span className="px-2.5 py-1 bg-black/60 backdrop-blur-xs text-white text-[10px] font-bold rounded-full">
                       {meal.category}
                     </span>
-                    {hasDiscount && (
-                      <span className="px-2 py-0.5 bg-rose-500 text-white text-[10px] font-extrabold rounded-full shadow-xs">
-                        -{meal.discountPercent}% PROMO
-                      </span>
-                    )}
                     <button
                       onClick={() => toggleAvailability(meal)}
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 backdrop-blur-xs shadow-xs transition-colors ${
@@ -546,31 +541,6 @@ export default function AdminMenuPage() {
                     required
                     value={formPrice}
                     onChange={(e) => setFormPrice(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Diskon Promo (%)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={formDiscountPercent}
-                    onChange={(e) => setFormDiscountPercent(Number(e.target.value))}
-                    placeholder="Contoh: 20 (kosongkan jika tidak ada)"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Estimasi Pengantaran</label>
-                  <input
-                    type="text"
-                    value={formDeliveryTime}
-                    onChange={(e) => setFormDeliveryTime(e.target.value)}
-                    placeholder="Contoh: 12:00 - 13:00 WIB"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
                   />
                 </div>
@@ -779,26 +749,18 @@ export default function AdminMenuPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Total Kalori (kkal)</label>
-                  <input
-                    type="number"
-                    value={formCalories}
-                    onChange={(e) => setFormCalories(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Jadwal Masak Harian</label>
-                  <input
-                    type="text"
-                    value={formSchedule}
-                    onChange={(e) => setFormSchedule(e.target.value)}
-                    placeholder="Contoh: Setiap Hari Senin"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
-                  />
-                </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Total Kalori (kkal)</label>
+                <input
+                  type="number"
+                  value={formCalories}
+                  onChange={(e) => setFormCalories(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+
+              <div className="p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-lg text-[11px] text-emerald-800">
+                Jadwal hari tayang (Senin–Jumat) dan sesi Siang/Malam untuk menu ini diatur di halaman <b>Jadwal Menu Mingguan</b>.
               </div>
 
               {/* Nutrition */}

@@ -1,4 +1,6 @@
 const mealModel = require('../model/mealModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
+const { getMealOrderAvailability } = require('../lib/checkoutSchedule');
 
 const mealController = {
   // GET /api/meals
@@ -6,9 +8,13 @@ const mealController = {
     try {
       const { category, search, event, spicy_level, is_vegetarian, min_stock, day } = req.query;
       const meals = await mealModel.getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day });
+      const enriched = meals.map((meal) => ({
+        ...meal,
+        availability: getMealOrderAvailability(meal),
+      }));
       res.status(200).json({
         success: true,
-        data: meals,
+        data: enriched,
       });
     } catch (error) {
       next(error);
@@ -28,7 +34,10 @@ const mealController = {
       }
       res.status(200).json({
         success: true,
-        data: meal,
+        data: {
+          ...meal,
+          availability: getMealOrderAvailability(meal),
+        },
       });
     } catch (error) {
       next(error);
@@ -66,6 +75,12 @@ const mealController = {
       };
 
       const newMeal = await mealModel.create(payload);
+      await adminNotificationModel.create({
+        type: 'menu',
+        title: `Menu Baru: ${newMeal.name}`,
+        body: `${newMeal.category} • Rp ${Number(newMeal.price || 0).toLocaleString('id-ID')}`,
+        route: '/admin/menu',
+      });
       res.status(201).json({
         success: true,
         message: 'Menu berhasil ditambahkan',
