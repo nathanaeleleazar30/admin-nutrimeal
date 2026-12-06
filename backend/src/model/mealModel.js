@@ -2,9 +2,14 @@ const pool = require('../lib/db');
 
 // Model adalah SATU-SATUNYA tempat query SQL ke database dengan placeholder '?'
 const mealModel = {
-  async getAll({ category, search, event, spicy_level, is_vegetarian, min_stock } = {}) {
+  async getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day } = {}) {
     let sql = 'SELECT * FROM meals WHERE 1=1';
     const params = [];
+
+    if (day && day !== 'Semua') {
+      sql += " AND (LOWER(TRIM(schedule)) = 'setiap hari' OR LOWER(schedule) LIKE ?)";
+      params.push(`%${String(day).trim().toLowerCase()}%`);
+    }
 
     if (category && category !== 'Semua') {
       sql += ' AND category = ?';

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   Search,
   Calendar,
@@ -13,9 +14,26 @@ import {
 } from 'lucide-react';
 
 export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchValue, setSearchValue] = useState('');
+  const [todayLabel, setTodayLabel] = useState('');
+
+  useEffect(() => {
+    const updateDate = () => {
+      const formatted = new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date());
+      setTodayLabel(formatted);
+    };
+    updateDate();
+    const timer = setInterval(updateDate, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   return (
     <header className="h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
@@ -31,16 +49,30 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
           </button>
         )}
 
-        <div className="relative w-full">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = searchValue.trim();
+            const targetBase = pathname === '/admin/customers' ? '/admin/customers' : '/admin/orders';
+            router.push(q ? `${targetBase}?q=${encodeURIComponent(q)}` : targetBase);
+          }}
+          className="relative w-full"
+        >
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Cari pesanan katering, nama pelanggan, menu..."
             value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearchValue(val);
+              const q = val.trim();
+              const targetBase = pathname === '/admin/customers' ? '/admin/customers' : '/admin/orders';
+              router.replace(q ? `${targetBase}?q=${encodeURIComponent(q)}` : targetBase);
+            }}
             className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-full text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
           />
-        </div>
+        </form>
       </div>
 
       {/* Right: Date Chip, Notification, User Profile */}
@@ -48,7 +80,7 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
         {/* Date Chip */}
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-lg text-xs font-medium text-slate-700">
           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>Hari ini : <span className="font-semibold text-slate-900">24 Okt, 2024</span></span>
+          <span>Hari ini : <span className="font-semibold text-slate-900">{todayLabel || '...'}</span></span>
         </div>
 
         {/* Notifications Popover */}
@@ -59,7 +91,6 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
             aria-label="Notifikasi"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white"></span>
           </button>
 
           {showNotifications && (
