@@ -9,6 +9,7 @@ async function runSeeder() {
   const password = process.env.DB_PASSWORD || '';
   const database = process.env.DB_NAME || 'nutrimeal_db';
   const port = Number(process.env.DB_PORT) || 3306;
+  const isSslEnabled = String(process.env.DB_SSL || 'false').toLowerCase() === 'true';
 
   let connection;
 
@@ -19,13 +20,18 @@ async function runSeeder() {
       user,
       password,
       port,
+      ssl: isSslEnabled ? { rejectUnauthorized: false } : undefined,
       multipleStatements: true,
     });
 
     console.log(`📡 Terhubung ke MySQL server (${host}:${port})`);
 
     // 2. Buat database jika belum ada
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
+    try {
+      await connection.query(`CREATE DATABASE IF NOT EXISTS \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
+    } catch (dbCreateErr) {
+      console.log(`ℹ️  CREATE DATABASE dilewati atau menggunakan database yang sudah ada: ${dbCreateErr.message}`);
+    }
     console.log(`✅ Database '${database}' siap.`);
 
     await connection.changeUser({ database });
