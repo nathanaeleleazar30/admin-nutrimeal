@@ -3,7 +3,10 @@ function errorHandler(err, req, res, next) {
   console.error('❌ Server Error:', err.stack || err.message);
 
   const statusCode = err.status || err.statusCode || 500;
-  const message = err.message || 'Terjadi kesalahan internal pada server';
+  const message =
+    statusCode >= 500
+      ? 'Terjadi kendala sementara. Silakan coba lagi beberapa saat lagi.'
+      : err.message || 'Permintaan tidak dapat diproses.';
 
   res.status(statusCode).json({
     success: false,

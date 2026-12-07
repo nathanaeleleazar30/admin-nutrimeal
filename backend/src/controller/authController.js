@@ -1,5 +1,8 @@
+const crypto = require('node:crypto');
 const adminModel = require('../model/adminModel');
 const customerModel = require('../model/customerModel');
+const emailVerificationModel = require('../model/emailVerificationModel');
+const { sendVerificationOtp } = require('../lib/mailer');
 const { OAuth2Client } = require('google-auth-library');
 const { signJwt, verifyJwt } = require('../lib/jwt');
 const { ADMIN_ROLES, extractBearerToken } = require('../middleware/authMiddleware');
@@ -83,6 +86,8 @@ const authController = {
               id: customer.id,
               name: customer.name,
               email: customer.email,
+              is_verified: Boolean(customer.is_verified),
+              email_verified: Boolean(customer.email_verified),
               phone: customer.phone,
               address: customer.address,
               avatar_url: customer.avatar_url || null,
@@ -241,7 +246,7 @@ const authController = {
       if (!customer) {
         return res.status(500).json({
           success: false,
-          message: 'Gagal memproses data akun customer di database.',
+          message: 'Terjadi kendala saat memproses akun Anda. Silakan coba lagi.',
         });
       }
 
@@ -260,6 +265,8 @@ const authController = {
             id: customer.id,
             name: customer.name,
             email: customer.email,
+            is_verified: Boolean(customer.is_verified ?? true),
+            email_verified: Boolean(customer.email_verified ?? true),
             phone: customer.phone,
             address: customer.address,
             avatar_url: customer.avatar_url || verifiedAvatar || null,
@@ -391,18 +398,155 @@ const authController = {
 
       return res.status(201).json({
         success: true,
-        message: 'Pendaftaran berhasil. Akun Anda telah tersimpan di sistem.',
+        message: 'Pendaftaran berhasil! Akun Anda siap digunakan.',
         data: {
           customer: {
             id: newCustomer.id,
             name: newCustomer.name,
             email: newCustomer.email,
+            is_verified: Boolean(newCustomer.is_verified),
+            email_verified: Boolean(newCustomer.email_verified),
             phone: newCustomer.phone,
             address: newCustomer.address,
             avatar_url: newCustomer.avatar_url || null,
           },
           token,
         },
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/send-email-verification
+  async sendEmailVerification(req, res, next) {
+    try {
+      const body = req.body || {};
+      const token = extractBearerToken(req);
+      let authCustomerId = null;
+      if (token) {
+        try {
+          const payload = verifyJwt(token);
+          if (payload && payload.sub && payload.role === 'customer') {
+            authCustomerId = String(payload.sub);
+          }
+        } catch {
+          authCustomerId = null;
+        }
+      }
+
+      const customerId = body.customer_id || body.customerId || authCustomerId || null;
+      const customer = customerId ? await customerModel.getById(customerId) : null;
+      const rawEmail = body.email || customer?.email || '';
+      const cleanEmail = String(rawEmail).toLowerCase().trim();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Alamat email wajib diisi dengan format yang valid.',
+        });
+      }
+
+      if (customer && cleanEmail !== String(customer.email || '').toLowerCase().trim()) {
+        const dup = await customerModel.findByEmail(cleanEmail);
+        if (dup && dup.id !== customer.id) {
+          return res.status(409).json({
+            success: false,
+            message: 'Email sudah digunakan oleh akun lain.',
+          });
+        }
+      }
+
+      const otpCode = String(crypto.randomInt(1000, 10000));
+      await emailVerificationModel.createOtp({
+        customerId: customer?.id || customerId,
+        email: cleanEmail,
+        otpCode,
+        ttlMinutes: 10,
+      });
+
+      await sendVerificationOtp({
+        to: cleanEmail,
+        otp: otpCode,
+        name: customer?.name || 'Pelanggan NutriMeal',
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Kode verifikasi telah dikirim ke email Anda.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/verify-email
+  async verifyEmail(req, res, next) {
+    try {
+      const body = req.body || {};
+      const token = extractBearerToken(req);
+      let authCustomerId = null;
+      if (token) {
+        try {
+          const payload = verifyJwt(token);
+          if (payload && payload.sub && payload.role === 'customer') {
+            authCustomerId = String(payload.sub);
+          }
+        } catch {
+          authCustomerId = null;
+        }
+      }
+
+      const customerId = body.customer_id || body.customerId || authCustomerId || null;
+      const otp = String(body.otp || '').trim();
+      let customer = customerId ? await customerModel.getById(customerId) : null;
+      const cleanEmail = String(body.email || customer?.email || '').toLowerCase().trim();
+
+      if (!cleanEmail || !otp) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email dan kode OTP wajib diisi.',
+        });
+      }
+
+      const verification = await emailVerificationModel.verifyOtp({
+        email: cleanEmail,
+        customerId: customer?.id || customerId,
+        otp,
+      });
+
+      if (!verification.valid) {
+        return res.status(400).json({
+          success: false,
+          message: 'Kode verifikasi salah atau sudah kedaluwarsa.',
+        });
+      }
+
+      if (!customer) {
+        customer = await customerModel.findByEmail(cleanEmail);
+      }
+
+      let updatedCustomer = customer;
+      if (customer) {
+        const updatePayload = { is_verified: true };
+        if (cleanEmail !== String(customer.email || '').toLowerCase().trim()) {
+          const dup = await customerModel.findByEmail(cleanEmail);
+          if (dup && dup.id !== customer.id) {
+            return res.status(409).json({
+              success: false,
+              message: 'Email sudah digunakan oleh akun lain.',
+            });
+          }
+          updatePayload.email = cleanEmail;
+        }
+        updatedCustomer = await customerModel.update(customer.id, updatePayload);
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Email berhasil diverifikasi!',
+        data: updatedCustomer,
       });
     } catch (error) {
       next(error);

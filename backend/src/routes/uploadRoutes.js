@@ -59,7 +59,7 @@ router.post('/', (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: 'Gambar berhasil diunggah.',
+      message: 'Foto berhasil diunggah!',
       imageUrl: relativeUrl,
       fullUrl,
       filename: req.file.filename,

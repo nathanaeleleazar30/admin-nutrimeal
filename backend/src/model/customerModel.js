@@ -1,5 +1,17 @@
 const pool = require('../lib/db');
 
+function formatCustomerRow(r) {
+  if (!r) return null;
+  const verified = Boolean(Number(r.is_verified) || (r.google_id && String(r.google_id).trim() !== ''));
+  return {
+    ...r,
+    is_verified: verified,
+    email_verified: verified,
+    allergies: r.allergies ? r.allergies.split(',').map((s) => s.trim()).filter(Boolean) : [],
+    dietary_goals: r.dietary_goals ? r.dietary_goals.split(',').map((s) => s.trim()).filter(Boolean) : [],
+  };
+}
+
 const customerModel = {
   async getAll(search) {
     let sql = 'SELECT * FROM customers WHERE 1=1';
@@ -13,36 +25,43 @@ const customerModel = {
 
     sql += ' ORDER BY created_at DESC';
     const [rows] = await pool.query(sql, params);
-    return rows.map((r) => ({
-      ...r,
-      allergies: r.allergies ? r.allergies.split(',').map((s) => s.trim()) : [],
-      dietary_goals: r.dietary_goals ? r.dietary_goals.split(',').map((s) => s.trim()) : [],
-    }));
+    return rows.map(formatCustomerRow);
   },
 
   async getById(id) {
     const sql = 'SELECT * FROM customers WHERE id = ?';
     const [rows] = await pool.query(sql, [id]);
-    if (!rows[0]) return null;
-    return {
-      ...rows[0],
-      allergies: rows[0].allergies ? rows[0].allergies.split(',').map((s) => s.trim()) : [],
-      dietary_goals: rows[0].dietary_goals ? rows[0].dietary_goals.split(',').map((s) => s.trim()) : [],
-    };
+    return formatCustomerRow(rows[0]);
   },
 
   async findByEmail(email) {
     try {
       const sql = 'SELECT * FROM customers WHERE email = ? LIMIT 1';
       const [rows] = await pool.query(sql, [email]);
-      if (!rows || !rows[0]) return null;
-      return {
-        ...rows[0],
-        allergies: rows[0].allergies ? rows[0].allergies.split(',').map((s) => s.trim()) : [],
-        dietary_goals: rows[0].dietary_goals ? rows[0].dietary_goals.split(',').map((s) => s.trim()) : [],
-      };
+      return formatCustomerRow(rows && rows[0]);
     } catch (err) {
       console.error('Error findByEmail:', err.message);
+      return null;
+    }
+  },
+
+  async findByPhone(phone) {
+    try {
+      const digits = String(phone || '').replace(/\D/g, '');
+      if (!digits) return null;
+      const altDigits = digits.startsWith('62')
+        ? `0${digits.slice(2)}`
+        : digits.startsWith('0')
+        ? `62${digits.slice(1)}`
+        : digits;
+
+      const normalizedExpr =
+        "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+      const sql = `SELECT * FROM customers WHERE ${normalizedExpr} IN (?, ?) LIMIT 1`;
+      const [rows] = await pool.query(sql, [digits, altDigits]);
+      return formatCustomerRow(rows && rows[0]);
+    } catch (err) {
+      console.error('Error findByPhone:', err.message);
       return null;
     }
   },
@@ -51,12 +70,7 @@ const customerModel = {
     try {
       const sql = 'SELECT * FROM customers WHERE google_id = ? LIMIT 1';
       const [rows] = await pool.query(sql, [googleId]);
-      if (!rows || !rows[0]) return null;
-      return {
-        ...rows[0],
-        allergies: rows[0].allergies ? rows[0].allergies.split(',').map((s) => s.trim()) : [],
-        dietary_goals: rows[0].dietary_goals ? rows[0].dietary_goals.split(',').map((s) => s.trim()) : [],
-      };
+      return formatCustomerRow(rows && rows[0]);
     } catch (err) {
       // Jika kolom google_id belum ada di tabel lama
       return null;
@@ -74,11 +88,11 @@ const customerModel = {
     if (email) {
       const byEmail = await this.findByEmail(email);
       if (byEmail) {
-        // Tautkan google_id ke customer yang sudah ada jika belum tertaut
-        if ((googleId && !byEmail.google_id) || (phone && !byEmail.phone)) {
+        // Tautkan google_id ke customer yang sudah ada dan tandai terverifikasi
+        if ((googleId && !byEmail.google_id) || !byEmail.is_verified || (phone && !byEmail.phone)) {
           try {
             await pool.query(
-              'UPDATE customers SET google_id = COALESCE(google_id, ?), avatar_url = COALESCE(avatar_url, ?), phone = CASE WHEN phone = \'\' OR phone IS NULL THEN ? ELSE phone END WHERE id = ?',
+              'UPDATE customers SET google_id = COALESCE(google_id, ?), avatar_url = COALESCE(avatar_url, ?), is_verified = 1, phone = CASE WHEN phone = \'\' OR phone IS NULL THEN ? ELSE phone END WHERE id = ?',
               [googleId || null, avatarUrl || null, phone || '', byEmail.id]
             );
           } catch (e) {
@@ -94,11 +108,11 @@ const customerModel = {
     try {
       const insertSql = `
         INSERT INTO customers (
-          id, name, email, google_id, avatar_url, phone, address, type, company_name,
+          id, name, email, is_verified, google_id, avatar_url, phone, address, type, company_name,
           total_orders, total_spent, active_subscription, allergies, dietary_goals,
           target_calories, joined_date
         )
-        VALUES (?, ?, ?, ?, ?, ?, '', 'Personal', NULL, 0, 0, NULL, '', '', 1800, CURDATE())
+        VALUES (?, ?, ?, 1, ?, ?, ?, '', 'Personal', NULL, 0, 0, NULL, '', '', 1800, CURDATE())
       `;
       await pool.query(insertSql, [
         id,
@@ -139,16 +153,18 @@ const customerModel = {
 
     const sql = `
       INSERT INTO customers (
-        id, name, email, password, google_id, avatar_url, phone, address,
+        id, name, email, is_verified, password, google_id, avatar_url, phone, address,
         type, company_name, total_orders, total_spent, active_subscription,
         allergies, dietary_goals, target_calories, joined_date
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
+    const isVerified = data.is_verified !== undefined ? (data.is_verified ? 1 : 0) : (data.google_id ? 1 : 0);
     const params = [
       id,
       data.name,
       data.email,
+      isVerified,
       data.password || null,
       data.google_id || null,
       data.avatar_url || null,
@@ -185,6 +201,7 @@ const customerModel = {
       UPDATE customers
       SET name = ?,
           email = ?,
+          is_verified = ?,
           phone = ?,
           address = ?,
           avatar_url = ?,
@@ -194,16 +211,18 @@ const customerModel = {
           active_subscription = ?,
           allergies = ?,
           dietary_goals = ?,
-          target_calories = ?,
-          height_cm = ?,
-          weight_kg = ?,
-          age = ?,
-          two_factor_auth = ?
+          target_calories = ?
       WHERE id = ?
     `;
+    const nextIsVerified =
+      data.is_verified !== undefined
+        ? (data.is_verified ? 1 : 0)
+        : (existing.is_verified ? 1 : 0);
+
     const params = [
       data.name !== undefined ? data.name : existing.name,
       data.email !== undefined ? data.email : existing.email,
+      nextIsVerified,
       data.phone !== undefined ? data.phone : existing.phone,
       data.address !== undefined ? data.address : existing.address,
       data.avatar_url !== undefined ? data.avatar_url : (existing.avatar_url || null),
@@ -214,10 +233,6 @@ const customerModel = {
       allergiesStr,
       dietaryStr,
       data.target_calories !== undefined ? Number(data.target_calories) : existing.target_calories,
-      data.height_cm !== undefined ? Number(data.height_cm) : (existing.height_cm || 163.0),
-      data.weight_kg !== undefined ? Number(data.weight_kg) : (existing.weight_kg || 52.0),
-      data.age !== undefined ? Number(data.age) : (existing.age || 24),
-      data.two_factor_auth !== undefined ? (data.two_factor_auth ? 1 : 0) : (existing.two_factor_auth !== undefined ? (existing.two_factor_auth ? 1 : 0) : 1),
       id,
     ];
 
