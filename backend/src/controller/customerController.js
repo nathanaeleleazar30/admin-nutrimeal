@@ -1,3 +1,4 @@
+const bcrypt = require('bcryptjs');
 const customerModel = require('../model/customerModel');
 
 const customerController = {
@@ -136,19 +137,27 @@ const customerController = {
 
       // Validasi kata sandi jika melakukan ubah password
       if (payload.new_password !== undefined && payload.new_password !== '') {
-        if (String(payload.new_password).length < 6) {
+        if (String(payload.new_password).length < 8) {
           return res.status(400).json({
             success: false,
-            message: 'Kata sandi baru minimal 6 karakter.',
+            message: 'Kata sandi baru minimal 8 karakter.',
           });
         }
-        if (existing.password && payload.old_password && existing.password !== payload.old_password) {
-          return res.status(400).json({
-            success: false,
-            message: 'Kata sandi saat ini tidak cocok.',
-          });
+        if (existing.password && payload.old_password) {
+          const isMatch =
+            existing.password.startsWith('$2a$') ||
+            existing.password.startsWith('$2b$') ||
+            existing.password.startsWith('$2y$')
+              ? await bcrypt.compare(String(payload.old_password), existing.password)
+              : String(existing.password) === String(payload.old_password);
+          if (!isMatch) {
+            return res.status(400).json({
+              success: false,
+              message: 'Kata sandi saat ini tidak cocok.',
+            });
+          }
         }
-        payload.password = payload.new_password;
+        payload.password = await bcrypt.hash(String(payload.new_password), 10);
       }
 
       const updated = await customerModel.update(id, payload);

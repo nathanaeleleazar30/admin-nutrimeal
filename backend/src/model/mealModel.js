@@ -1,5 +1,68 @@
 const pool = require('../lib/db');
 
+async function getMealOrderCounts() {
+  const counts = {};
+
+  try {
+    // 1. Hitung dari snapshot item pada transaksi QRIS yang tidak dibatalkan/kedaluwarsa
+    const [payRows] = await pool.query(`
+      SELECT p.request_snapshot
+      FROM payments p
+      INNER JOIN orders o ON o.id = p.order_id
+      WHERE o.status != 'Dibatalkan'
+        AND o.payment_status NOT IN ('Dibatalkan', 'Kedaluwarsa')
+        AND p.request_snapshot IS NOT NULL
+    `);
+
+    for (const row of payRows || []) {
+      let snap = row.request_snapshot;
+      if (typeof snap === 'string') {
+        try {
+          snap = JSON.parse(snap);
+        } catch {
+          snap = null;
+        }
+      }
+      if (snap && Array.isArray(snap.items)) {
+        for (const it of snap.items) {
+          if (it && it.meal_id) {
+            const key = String(it.meal_id);
+            counts[key] = (counts[key] || 0) + Math.max(1, Number(it.qty || 1));
+          }
+        }
+      }
+    }
+
+    // 2. Hitung juga order COD/manual yang belum memiliki record di tabel payments
+    const [orderRows] = await pool.query(`
+      SELECT o.menu_name, o.portions_count
+      FROM orders o
+      LEFT JOIN payments p ON p.order_id = o.id
+      WHERE p.id IS NULL
+        AND o.status != 'Dibatalkan'
+        AND o.payment_status NOT IN ('Dibatalkan', 'Kedaluwarsa')
+        AND o.menu_name IS NOT NULL
+    `);
+
+    if (orderRows && orderRows.length > 0) {
+      const [allMeals] = await pool.query('SELECT id, name FROM meals');
+      const byName = new Map(
+        (allMeals || []).map((m) => [String(m.name || '').toLowerCase().trim(), String(m.id)])
+      );
+      for (const ord of orderRows) {
+        const mealId = byName.get(String(ord.menu_name || '').toLowerCase().trim());
+        if (mealId) {
+          counts[mealId] = (counts[mealId] || 0) + Math.max(1, Number(ord.portions_count || 1));
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [mealModel] Gagal menghitung order_count:', err.message);
+  }
+
+  return counts;
+}
+
 // Model adalah SATU-SATUNYA tempat query SQL ke database dengan placeholder '?'
 const mealModel = {
   async getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day } = {}) {
@@ -44,13 +107,22 @@ const mealModel = {
 
     sql += ' ORDER BY created_at DESC';
     const [rows] = await pool.query(sql, params);
-    return rows;
+    const counts = await getMealOrderCounts();
+    return rows.map((r) => ({
+      ...r,
+      order_count: Number(counts[String(r.id)] || 0),
+    }));
   },
 
   async getById(id) {
     const sql = 'SELECT * FROM meals WHERE id = ?';
     const [rows] = await pool.query(sql, [id]);
-    return rows[0] || null;
+    if (!rows[0]) return null;
+    const counts = await getMealOrderCounts();
+    return {
+      ...rows[0],
+      order_count: Number(counts[String(rows[0].id)] || 0),
+    };
   },
 
   async create(data) {

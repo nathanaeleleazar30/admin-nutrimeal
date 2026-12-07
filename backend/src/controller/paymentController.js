@@ -8,6 +8,7 @@ const paymentController = {
         items: req.body?.items,
         package_id: req.body?.package_id,
         voucher_code: req.body?.voucher_code,
+        voucher_codes: req.body?.voucher_codes,
       });
 
       return res.status(200).json({

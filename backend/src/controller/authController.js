@@ -1,15 +1,27 @@
 const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
 const adminModel = require('../model/adminModel');
 const customerModel = require('../model/customerModel');
 const emailVerificationModel = require('../model/emailVerificationModel');
-const { sendVerificationOtp } = require('../lib/mailer');
+const { sendVerificationOtp, sendPasswordResetOtp } = require('../lib/mailer');
 const { OAuth2Client } = require('google-auth-library');
 const { signJwt, verifyJwt } = require('../lib/jwt');
 const { ADMIN_ROLES, extractBearerToken } = require('../middleware/authMiddleware');
 
+const DEFAULT_GOOGLE_WEB_CLIENT_ID =
+  '692683965471-fhlmrbkuf99b6mo2gh366vv18g50tpc2.apps.googleusercontent.com';
+
 let googleOAuthClient = null;
-if (process.env.GOOGLE_CLIENT_ID) {
-  googleOAuthClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+if (process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID) {
+  googleOAuthClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID);
+}
+
+async function verifyPassword(plain, stored) {
+  if (!plain || !stored) return false;
+  if (stored.startsWith('$2a$') || stored.startsWith('$2b$') || stored.startsWith('$2y$')) {
+    return bcrypt.compare(String(plain), stored);
+  }
+  return String(plain) === String(stored);
 }
 
 const authController = {
@@ -60,8 +72,9 @@ const authController = {
       // 2. Jika bukan admin, cek di akun Customer (Mobile App)
       const customer = await customerModel.findByEmail(cleanEmail);
       if (customer) {
-        // Verifikasi password customer (hanya jika customer punya password yang cocok)
-        if (!customer.password || customer.password !== password) {
+        // Verifikasi password customer (mendukung hash bcrypt maupun password teks lama)
+        const passwordMatch = await verifyPassword(password, customer.password);
+        if (!passwordMatch) {
           return res.status(401).json({
             success: false,
             message: 'Email atau password salah.',
@@ -98,7 +111,8 @@ const authController = {
               dietary_goals: customer.dietary_goals,
               target_calories: customer.target_calories,
               two_factor_auth: customer.two_factor_auth,
-              total_orders: customer.total_orders,
+              total_transactions: Number(customer.total_orders || 0),
+              total_orders: Number(customer.total_orders || 0),
               total_spent: customer.total_spent,
               active_subscription: customer.active_subscription,
             },
@@ -168,7 +182,7 @@ const authController = {
           .filter(Boolean);
 
         const validAudiences = [
-          process.env.GOOGLE_CLIENT_ID,
+          process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID,
           process.env.GOOGLE_ANDROID_CLIENT_ID,
           ...additionalAudiences,
         ].filter(Boolean);
@@ -267,19 +281,20 @@ const authController = {
             email: customer.email,
             is_verified: Boolean(customer.is_verified ?? true),
             email_verified: Boolean(customer.email_verified ?? true),
-            phone: customer.phone,
-            address: customer.address,
+            phone: customer.phone || '',
+            address: customer.address || '',
             avatar_url: customer.avatar_url || verifiedAvatar || null,
-            height_cm: customer.height_cm,
-            weight_kg: customer.weight_kg,
-            age: customer.age,
-            allergies: customer.allergies,
-            dietary_goals: customer.dietary_goals,
-            target_calories: customer.target_calories,
+            height_cm: customer.height_cm ?? null,
+            weight_kg: customer.weight_kg ?? null,
+            age: customer.age ?? null,
+            allergies: customer.allergies || [],
+            dietary_goals: customer.dietary_goals || [],
+            target_calories: customer.target_calories ?? 1800,
             two_factor_auth: customer.two_factor_auth,
-            total_orders: customer.total_orders,
-            total_spent: customer.total_spent,
-            active_subscription: customer.active_subscription,
+            total_transactions: Number(customer.total_orders || 0),
+            total_orders: Number(customer.total_orders || 0),
+            total_spent: Number(customer.total_spent || 0),
+            active_subscription: customer.active_subscription || null,
           },
           token,
         },
@@ -547,6 +562,143 @@ const authController = {
         success: true,
         message: 'Email berhasil diverifikasi!',
         data: updatedCustomer,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/forgot-password
+  async forgotPassword(req, res, next) {
+    try {
+      const cleanEmail = String(req.body?.email || '').toLowerCase().trim();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Format email tidak valid.',
+        });
+      }
+
+      const customer = await customerModel.findByEmail(cleanEmail);
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Email tidak terdaftar.',
+        });
+      }
+
+      const otpCode = String(crypto.randomInt(1000, 10000));
+      await emailVerificationModel.createOtp({
+        customerId: customer.id,
+        email: cleanEmail,
+        otpCode,
+        purpose: 'password_reset',
+        ttlMinutes: 10,
+      });
+
+      await sendPasswordResetOtp({
+        to: cleanEmail,
+        otp: otpCode,
+        name: customer.name || 'Pelanggan NutriMeal',
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: 'Kode OTP reset kata sandi telah dikirim ke email Anda.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/verify-reset-otp
+  async verifyResetOtp(req, res, next) {
+    try {
+      const cleanEmail = String(req.body?.email || '').toLowerCase().trim();
+      const otp = String(req.body?.otp || '').trim();
+      if (!cleanEmail || !otp) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email dan kode OTP wajib diisi.',
+        });
+      }
+
+      const result = await emailVerificationModel.issueResetToken({
+        email: cleanEmail,
+        otp,
+      });
+
+      if (!result.valid) {
+        return res.status(400).json({
+          success: false,
+          message: 'Kode OTP salah atau sudah kedaluwarsa.',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Kode OTP valid!',
+        data: {
+          reset_token: result.resetToken,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/auth/reset-password
+  async resetPassword(req, res, next) {
+    try {
+      const cleanEmail = String(req.body?.email || '').toLowerCase().trim();
+      const otp = String(req.body?.otp || '').trim();
+      const newPassword = String(req.body?.new_password || '');
+      const resetToken = req.body?.reset_token ? String(req.body.reset_token).trim() : null;
+
+      if (!cleanEmail || !otp) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email dan kode OTP wajib diisi.',
+        });
+      }
+
+      if (newPassword.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'Kata sandi baru minimal 8 karakter.',
+        });
+      }
+
+      const customer = await customerModel.findByEmail(cleanEmail);
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Email tidak terdaftar.',
+        });
+      }
+
+      const record = await emailVerificationModel.findActiveOtp({
+        email: cleanEmail,
+        otp,
+        purpose: 'password_reset',
+        resetToken,
+      });
+
+      if (!record) {
+        return res.status(400).json({
+          success: false,
+          message: 'Kode OTP salah atau sudah kedaluwarsa.',
+        });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await customerModel.update(customer.id, { password: hashedPassword });
+      await emailVerificationModel.consumeOtpById(record.id);
+
+      return res.status(200).json({
+        success: true,
+        message: 'Kata sandi berhasil diperbarui!',
       });
     } catch (error) {
       next(error);

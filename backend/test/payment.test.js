@@ -383,17 +383,26 @@ test('calculateQuote computes exact server totals and rejects invalid vouchers/m
     voucher_code: 'DISKON10',
   });
   assert.equal(quote.subtotal, 90000);
-  assert.equal(quote.tax, 4500);
+  assert.equal(quote.tax, 0);
   assert.equal(quote.shipping_fee, 10000);
   assert.equal(quote.discount, 9000);
-  assert.equal(quote.total, 95500);
+  assert.equal(quote.total, 91000);
 
   const shipQuote = await model.calculateQuote({
     items: [{ meal_id: 'meal-1', qty: 1 }],
     voucher_code: 'GRATISONGKIR',
   });
+  assert.equal(shipQuote.tax, 0);
   assert.equal(shipQuote.discount, 10000);
-  assert.equal(shipQuote.total, 45000 + 2250);
+  assert.equal(shipQuote.total, 45000);
+
+  const dualQuote = await model.calculateQuote({
+    items: [{ meal_id: 'meal-1', qty: 2 }],
+    voucher_codes: ['DISKON10', 'GRATISONGKIR'],
+  });
+  assert.equal(dualQuote.tax, 0);
+  assert.equal(dualQuote.discount, 19000);
+  assert.equal(dualQuote.total, 90000 + 10000 - 19000);
 
   await assert.rejects(
     () => model.calculateQuote({ items: [{ meal_id: 'meal-off', qty: 1 }] }),
@@ -801,7 +810,7 @@ test('POST /api/orders rejects payment_status Lunas from customer or unauthentic
   assert.equal(custRes.statusCode, 403);
 });
 
-test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 WIB) windows and meal days', async () => {
+test('checkoutSchedule enforces lunch (00:00-11:00 WIB) and dinner (13:00-17:00 WIB) windows and meal days', async () => {
   const {
     validateCheckoutWindow,
     getCheckoutSlotsStatus,
@@ -811,11 +820,11 @@ test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 
   // 7 Des 2026 adalah hari Senin
   const wibMon = (hh, mm) => new Date(Date.UTC(2026, 11, 7, hh - 7, mm, 0));
 
-  // Makan Siang: 00:00 - 12:00 WIB
+  // Makan Siang: 00:00 - 11:00 WIB
   assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(0, 0) }), 'Pagi/Siang');
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(12, 0) }), 'Pagi/Siang');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(11, 0) }), 'Pagi/Siang');
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(12, 1) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Pagi/Siang', now: wibMon(11, 1) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
   assert.throws(
@@ -823,24 +832,28 @@ test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
 
-  // Makan Malam: 13:00 - 18:30 WIB
+  // Makan Malam: 13:00 - 17:00 WIB
   assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(13, 0) }), 'Sore/Malam');
-  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(18, 30) }), 'Sore/Malam');
+  assert.equal(validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(17, 0) }), 'Sore/Malam');
   assert.throws(
     () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(12, 45) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
   assert.throws(
-    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(18, 31) }),
+    () => validateCheckoutWindow({ deliveryBatch: 'Sore/Malam', now: wibMon(17, 1) }),
     (err) => err.statusCode === 400 && err.errorCode === 'CHECKOUT_WINDOW_CLOSED'
   );
 
   // Slot status helper
   const statusAt14 = getCheckoutSlotsStatus(wibMon(14, 0));
   assert.equal(statusAt14.slots['Pagi/Siang'].is_open, false);
+  assert.equal(statusAt14.slots['Pagi/Siang'].cutoff_window, '00:00–11:00 WIB');
+  assert.equal(statusAt14.slots['Pagi/Siang'].delivery_window, '12:00 - 13:00 WIB');
   assert.equal(statusAt14.slots['Sore/Malam'].is_open, true);
+  assert.equal(statusAt14.slots['Sore/Malam'].cutoff_window, '13:00–17:00 WIB');
+  assert.equal(statusAt14.slots['Sore/Malam'].delivery_window, '18:00 - 19:00 WIB');
 
-  // Per-meal availability: Menu hari Rabu dicek hari Senin 10:00 WIB -> terkunci dengan info Rabu, 9 Des 2026 • 00:00 - 12:00 WIB
+  // Per-meal availability: Menu hari Rabu dicek hari Senin 10:00 WIB -> terkunci dengan info Rabu, 9 Des 2026 • 00:00 - 11:00 WIB
   const wedAvailOnMon = getMealOrderAvailability(
     { name: 'Pepes Tongkol', schedule: 'Setiap Hari Rabu', delivery_time: '12:00 - 13:00 WIB' },
     wibMon(10, 0)
@@ -848,8 +861,8 @@ test('checkoutSchedule enforces lunch (00:00-12:00 WIB) and dinner (13:00-18:30 
   assert.equal(wedAvailOnMon.can_order_now, false);
   assert.equal(wedAvailOnMon.next_available_day, 'Rabu');
   assert.equal(wedAvailOnMon.next_available_date, '2026-12-09');
-  assert.equal(wedAvailOnMon.next_available_time, '00:00 - 12:00 WIB');
-  assert.equal(wedAvailOnMon.next_available_label, 'Rabu, 9 Des 2026 • 00:00 - 12:00 WIB');
+  assert.equal(wedAvailOnMon.next_available_time, '00:00 - 11:00 WIB');
+  assert.equal(wedAvailOnMon.next_available_label, 'Rabu, 9 Des 2026 • 00:00 - 11:00 WIB');
 
   // Menu Belum Dijadwalkan
   const unscheduledAvail = getMealOrderAvailability(

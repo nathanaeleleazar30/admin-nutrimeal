@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -28,7 +28,7 @@ const DAY_SHORT: Record<DayName, string> = {
 };
 
 const LUNCH_DELIVERY_TIME = '12:00 - 13:00 WIB';
-const DINNER_DELIVERY_TIME = '17:00 - 18:30 WIB';
+const DINNER_DELIVERY_TIME = '18:00 - 19:00 WIB';
 
 function parseMealDays(schedule?: string): DayName[] {
   const raw = (schedule || '').trim();
@@ -286,7 +286,7 @@ export default function AdminMenuSchedulePage() {
 
         <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
           <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span>Checkout Siang: 00:00 - 12:00 WIB | Checkout Malam: 13:00 - 18:30 WIB</span>
+          <span>Checkout Siang: 00:00 - 11:00 WIB | Checkout Malam: 13:00 - 17:00 WIB</span>
         </div>
       </div>
 
