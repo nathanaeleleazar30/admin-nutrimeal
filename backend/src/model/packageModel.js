@@ -1,5 +1,53 @@
 const pool = require('../lib/db');
 
+async function getPackageSubscriberCounts() {
+  const counts = {};
+  try {
+    const [rows] = await pool.query(`
+      SELECT package_name, COUNT(*) AS cnt
+      FROM subscriptions
+      GROUP BY package_name
+    `);
+    for (const r of rows || []) {
+      const key = String(r.package_name || '').toLowerCase().trim();
+      if (key) {
+        counts[key] = (counts[key] || 0) + Number(r.cnt || 0);
+      }
+    }
+  } catch (err) {
+    console.warn('⚠️ [packageModel] Gagal menghitung subscriber_count:', err.message);
+  }
+  return counts;
+}
+
+function enrichPackagesWithPopularity(list, subscriberCounts) {
+  let maxCount = 0;
+  const withCounts = list.map((r) => {
+    const key = String(r.name || '').toLowerCase().trim();
+    const subCount = Number(subscriberCounts[key] || 0);
+    if (subCount > maxCount) maxCount = subCount;
+    return {
+      ...r,
+      included_meals: Array.isArray(r.included_meals)
+        ? r.included_meals
+        : r.included_meals
+        ? String(r.included_meals).split(',').map((s) => s.trim())
+        : [],
+      subscriber_count: subCount,
+    };
+  });
+
+  let popularAssigned = false;
+  return withCounts.map((pkg) => {
+    const isTop = maxCount > 0 && pkg.subscriber_count === maxCount && !popularAssigned;
+    if (isTop) popularAssigned = true;
+    return {
+      ...pkg,
+      is_popular: isTop,
+    };
+  });
+}
+
 // In-Memory fallback jika MySQL offline
 let inMemoryPackages = [
   {
@@ -58,35 +106,22 @@ let inMemoryPackages = [
 
 const packageModel = {
   async getAll() {
+    const subscriberCounts = await getPackageSubscriberCounts();
     try {
       const sql = 'SELECT * FROM packages ORDER BY created_at DESC';
       const [rows] = await pool.query(sql);
       if (rows && rows.length > 0) {
-        return rows.map((r) => ({
-          ...r,
-          included_meals: r.included_meals ? r.included_meals.split(',').map((s) => s.trim()) : [],
-        }));
+        return enrichPackagesWithPopularity(rows, subscriberCounts);
       }
     } catch (err) {
       console.warn('[packageModel] DB getAll fallback to memory:', err.message);
     }
-    return inMemoryPackages;
+    return enrichPackagesWithPopularity(inMemoryPackages, subscriberCounts);
   },
 
   async getById(id) {
-    try {
-      const sql = 'SELECT * FROM packages WHERE id = ?';
-      const [rows] = await pool.query(sql, [id]);
-      if (rows && rows[0]) {
-        return {
-          ...rows[0],
-          included_meals: rows[0].included_meals ? rows[0].included_meals.split(',').map((s) => s.trim()) : [],
-        };
-      }
-    } catch (err) {
-      console.warn('[packageModel] DB getById fallback to memory:', err.message);
-    }
-    return inMemoryPackages.find((p) => p.id === id) || null;
+    const all = await this.getAll();
+    return all.find((p) => p.id === id) || null;
   },
 
   async create(data) {

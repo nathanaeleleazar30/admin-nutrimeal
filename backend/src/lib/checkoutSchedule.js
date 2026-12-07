@@ -1,14 +1,14 @@
 /**
  * Aturan jam batas checkout & jadwal hari menu katering NutriMeal (WIB / UTC+7):
- * - Makan Siang (Pagi/Siang): 00:00 - 12:00 WIB
- * - Makan Malam (Sore/Malam): 13:00 - 18:30 WIB
+ * - Makan Siang (Pagi/Siang): checkout 00:00 - 11:00 WIB, antar 12:00 - 13:00 WIB
+ * - Makan Malam (Sore/Malam): checkout 13:00 - 17:00 WIB, antar 18:00 - 19:00 WIB
  * - Jadwal menu operasional default: Senin - Jumat
  */
 
 const LUNCH_START_MIN = 0; // 00:00 WIB
-const LUNCH_END_MIN = 12 * 60; // 12:00 WIB
+const LUNCH_END_MIN = 11 * 60; // 11:00 WIB
 const DINNER_START_MIN = 13 * 60; // 13:00 WIB
-const DINNER_END_MIN = 18 * 60 + 30; // 18:30 WIB
+const DINNER_END_MIN = 17 * 60; // 17:00 WIB
 
 const ID_WEEKDAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const OPERATIONAL_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
@@ -96,7 +96,9 @@ function getMealOrderAvailability(meal, now = new Date()) {
   const isDinner = batch === 'Sore/Malam';
   const startMin = isDinner ? DINNER_START_MIN : LUNCH_START_MIN;
   const endMin = isDinner ? DINNER_END_MIN : LUNCH_END_MIN;
-  const checkoutWindow = isDinner ? '13:00 - 18:30 WIB' : '00:00 - 12:00 WIB';
+  const checkoutWindow = isDinner ? '13:00 - 17:00 WIB' : '00:00 - 11:00 WIB';
+  const cutoffWindow = isDinner ? '13:00–17:00 WIB' : '00:00–11:00 WIB';
+  const deliveryWindow = isDinner ? '18:00 - 19:00 WIB' : '12:00 - 13:00 WIB';
   const sessionLabel = isDinner ? 'Makan Malam' : 'Makan Siang';
 
   const scheduledDays = parseScheduledDays(meal?.schedule);
@@ -108,6 +110,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
       session: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
+      cutoff_window: cutoffWindow,
+      delivery_window: deliveryWindow,
       scheduled_days: [],
       next_available_day: null,
       next_available_date: null,
@@ -128,6 +132,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
       session: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
+      cutoff_window: cutoffWindow,
+      delivery_window: deliveryWindow,
       scheduled_days: scheduledDays,
       next_available_day: currentWib.dayName,
       next_available_date: currentWib.ymd,
@@ -138,7 +144,6 @@ function getMealOrderAvailability(meal, now = new Date()) {
     };
   }
 
-  // Jika dijadwalkan hari ini dan belum melewati jam mulai (mis. pagi hari untuk Makan Malam hari ini)
   if (isScheduledToday && currentWib.minutesOfDay < startMin) {
     const label = `${currentWib.dayName}, ${currentWib.dateLabel} • ${checkoutWindow}`;
     return {
@@ -146,6 +151,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
       session: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
+      cutoff_window: cutoffWindow,
+      delivery_window: deliveryWindow,
       scheduled_days: scheduledDays,
       next_available_day: currentWib.dayName,
       next_available_date: currentWib.ymd,
@@ -156,7 +163,6 @@ function getMealOrderAvailability(meal, now = new Date()) {
     };
   }
 
-  // Cari hari terdekat berikutnya (1..14 hari ke depan)
   for (let offset = 1; offset <= 14; offset += 1) {
     const futureDate = new Date(now.getTime() + offset * 24 * 60 * 60 * 1000);
     const futureWib = getWibTimeParts(futureDate);
@@ -167,6 +173,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
         session: sessionLabel,
         delivery_batch: batch,
         checkout_window: checkoutWindow,
+        cutoff_window: cutoffWindow,
+        delivery_window: deliveryWindow,
         scheduled_days: scheduledDays,
         next_available_day: futureWib.dayName,
         next_available_date: futureWib.ymd,
@@ -185,6 +193,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
     session: sessionLabel,
     delivery_batch: batch,
     checkout_window: checkoutWindow,
+    cutoff_window: cutoffWindow,
+    delivery_window: deliveryWindow,
     scheduled_days: scheduledDays,
     next_available_day: null,
     next_available_date: null,
@@ -209,14 +219,16 @@ function getCheckoutSlotsStatus(now = new Date()) {
       'Pagi/Siang': {
         label: 'Makan Siang',
         is_open: lunchOpen,
-        checkout_window: '00:00 - 12:00 WIB',
-        delivery_window: '11:30 - 13:00 WIB',
+        checkout_window: '00:00 - 11:00 WIB',
+        cutoff_window: '00:00–11:00 WIB',
+        delivery_window: '12:00 - 13:00 WIB',
       },
       'Sore/Malam': {
         label: 'Makan Malam',
         is_open: dinnerOpen,
-        checkout_window: '13:00 - 18:30 WIB',
-        delivery_window: '17:00 - 18:30 WIB',
+        checkout_window: '13:00 - 17:00 WIB',
+        cutoff_window: '13:00–17:00 WIB',
+        delivery_window: '18:00 - 19:00 WIB',
       },
     },
   };
@@ -226,7 +238,6 @@ function validateCheckoutWindow({ deliveryBatch, deliverySchedule, items, now = 
   const batch = resolveDeliveryBatch({ deliveryBatch, deliverySchedule, items });
   const { minutesOfDay, timeLabel } = getWibTimeParts(now);
 
-  // Validasi jadwal hari & jam masing-masing menu jika tersedia
   if (Array.isArray(items) && items.length > 0) {
     for (const item of items) {
       if (item && (item.schedule !== undefined || item.delivery_time !== undefined)) {
@@ -251,7 +262,7 @@ function validateCheckoutWindow({ deliveryBatch, deliverySchedule, items, now = 
   if (batch === 'Pagi/Siang') {
     if (minutesOfDay < LUNCH_START_MIN || minutesOfDay > LUNCH_END_MIN) {
       const err = new Error(
-        `Batas waktu checkout menu Makan Siang adalah pukul 00:00 - 12:00 WIB (saat ini ${timeLabel}).`
+        `Batas waktu checkout menu Makan Siang adalah pukul 00:00 - 11:00 WIB (saat ini ${timeLabel}).`
       );
       err.statusCode = 400;
       err.errorCode = 'CHECKOUT_WINDOW_CLOSED';
@@ -263,7 +274,7 @@ function validateCheckoutWindow({ deliveryBatch, deliverySchedule, items, now = 
 
   if (minutesOfDay < DINNER_START_MIN || minutesOfDay > DINNER_END_MIN) {
     const err = new Error(
-      `Batas waktu checkout menu Makan Malam adalah pukul 13:00 - 18:30 WIB (saat ini ${timeLabel}).`
+      `Batas waktu checkout menu Makan Malam adalah pukul 13:00 - 17:00 WIB (saat ini ${timeLabel}).`
     );
     err.statusCode = 400;
     err.errorCode = 'CHECKOUT_WINDOW_CLOSED';

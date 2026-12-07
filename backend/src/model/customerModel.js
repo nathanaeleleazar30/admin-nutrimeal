@@ -7,6 +7,7 @@ function formatCustomerRow(r) {
     ...r,
     is_verified: verified,
     email_verified: verified,
+    total_transactions: Number(r.total_orders || 0),
     allergies: r.allergies ? r.allergies.split(',').map((s) => s.trim()).filter(Boolean) : [],
     dietary_goals: r.dietary_goals ? r.dietary_goals.split(',').map((s) => s.trim()).filter(Boolean) : [],
   };

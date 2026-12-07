@@ -212,12 +212,12 @@ export default function AdminSchedulePage() {
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4">
           <p className="text-[11px] text-slate-500 font-semibold">Batch Pagi/Siang</p>
           <p className="text-2xl font-black text-slate-900 mt-1">{siangSlots.length}</p>
-          <p className="text-[11px] text-sky-700 font-medium mt-0.5">Kirim 11:30 - 13:00 • Checkout 00:00 - 12:00 WIB</p>
+          <p className="text-[11px] text-sky-700 font-medium mt-0.5">Kirim 12:00 - 13:00 • Checkout 00:00 - 11:00 WIB</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4">
           <p className="text-[11px] text-slate-500 font-semibold">Batch Sore/Malam</p>
           <p className="text-2xl font-black text-slate-900 mt-1">{soreSlots.length}</p>
-          <p className="text-[11px] text-amber-700 font-medium mt-0.5">Kirim 17:00 - 18:30 • Checkout 13:00 - 18:30 WIB</p>
+          <p className="text-[11px] text-amber-700 font-medium mt-0.5">Kirim 18:00 - 19:00 • Checkout 13:00 - 17:00 WIB</p>
         </div>
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-4">
           <p className="text-[11px] text-slate-500 font-semibold">Total Porsi</p>

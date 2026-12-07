@@ -6,7 +6,7 @@ const defaultAdminNotification = require('../model/adminNotificationModel');
 const { resolveDeliveryBatch, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const SHIPPING_FEE_IDR = 10000;
-const TAX_RATE = 0.05;
+const TAX_RATE = 0;
 const QRIS_EXPIRY_MINUTES = 15;
 const CREATING_STALE_MS = 10000;
 const UUID_REGEX =
@@ -152,8 +152,8 @@ function computeSubscriptionSchedule(pkg, now = new Date()) {
 
   const deliveryTimeSlot =
     mealSlot === 'Makan Malam'
-      ? '17.00 – 18.30 WIB (Slot Sore)'
-      : '11.30 – 13.00 WIB (Slot Utama)';
+      ? '18:00 – 19:00 WIB (Slot Malam)'
+      : '12:00 – 13:00 WIB (Slot Siang)';
 
   return {
     total_days: totalDays,
@@ -258,7 +258,7 @@ function createPaymentModel({
   adminNotification = defaultAdminNotification,
   getNow = () => new Date(),
 } = {}) {
-  async function calculateQuote({ items, package_id, voucher_code }, queryExecutor = pool) {
+  async function calculateQuote({ items, package_id, voucher_code, voucher_codes }, queryExecutor = pool) {
     const hasItems = Array.isArray(items) && items.length > 0;
     const hasPackage = typeof package_id === 'string' && package_id.trim().length > 0;
 
@@ -269,13 +269,22 @@ function createPaymentModel({
       throw createHttpError(400, 'Tidak dapat menggabungkan checkout menu keranjang dan paket langganan sekaligus.');
     }
 
-    const cleanVoucherCode =
-      typeof voucher_code === 'string' && voucher_code.trim().length > 0
-        ? voucher_code.trim().toUpperCase()
-        : null;
+    const rawVoucherList = [];
+    if (typeof voucher_code === 'string' && voucher_code.trim().length > 0) {
+      rawVoucherList.push(voucher_code.trim().toUpperCase());
+    }
+    if (Array.isArray(voucher_codes)) {
+      for (const vc of voucher_codes) {
+        if (typeof vc === 'string' && vc.trim().length > 0) {
+          const upper = vc.trim().toUpperCase();
+          if (!rawVoucherList.includes(upper)) rawVoucherList.push(upper);
+        }
+      }
+    }
+    const cleanVoucherCode = rawVoucherList[0] || null;
 
     if (hasPackage) {
-      if (cleanVoucherCode) {
+      if (rawVoucherList.length > 0) {
         throw createHttpError(400, 'Kode voucher tidak berlaku untuk pembelian paket langganan.');
       }
 
@@ -372,31 +381,32 @@ function createPaymentModel({
       });
     }
 
-    const tax = Math.round(subtotal * TAX_RATE);
+    const tax = 0;
     const shippingFee = SHIPPING_FEE_IDR;
     let discount = 0;
     let appliedVoucher = null;
+    const appliedVouchers = [];
 
-    if (cleanVoucherCode) {
+    for (const vCode of rawVoucherList) {
       const [vocRows] = await queryExecutor.query(
         'SELECT * FROM vouchers WHERE code = ? LIMIT 1',
-        [cleanVoucherCode]
+        [vCode]
       );
       const voucher = vocRows && vocRows[0];
       if (!voucher || !Number(voucher.is_active)) {
-        throw createHttpError(400, `Kode voucher "${cleanVoucherCode}" tidak ditemukan atau tidak aktif.`);
+        throw createHttpError(400, `Kode voucher "${vCode}" tidak ditemukan atau tidak aktif.`);
       }
 
       const validUntilYmd = normalizeDateYmd(voucher.valid_until);
       const todayYmd = getTodayWibYmd();
       if (validUntilYmd && validUntilYmd < todayYmd) {
-        throw createHttpError(400, `Masa berlaku voucher "${cleanVoucherCode}" sudah berakhir.`);
+        throw createHttpError(400, `Masa berlaku voucher "${vCode}" sudah berakhir.`);
       }
 
       const usedCount = Number(voucher.used_count || 0);
       const quota = Number(voucher.quota || 0);
       if (usedCount >= quota) {
-        throw createHttpError(400, `Kuota voucher "${cleanVoucherCode}" telah habis.`);
+        throw createHttpError(400, `Kuota voucher "${vCode}" telah habis.`);
       }
 
       const minSpend = Math.round(Number(voucher.min_spend || 0));
@@ -411,21 +421,26 @@ function createPaymentModel({
       const dval = Math.round(Number(voucher.discount_value || 0));
       const maxDisc = voucher.max_discount ? Math.round(Number(voucher.max_discount)) : 0;
 
+      let singleDiscount = 0;
       if (dtype === 'percent') {
-        discount = Math.round(subtotal * (dval / 100));
-        if (maxDisc > 0 && discount > maxDisc) {
-          discount = maxDisc;
+        singleDiscount = Math.round(subtotal * (dval / 100));
+        if (maxDisc > 0 && singleDiscount > maxDisc) {
+          singleDiscount = maxDisc;
         }
       } else if (dtype === 'free_shipping') {
-        discount = dval > 0 ? Math.min(shippingFee, dval) : shippingFee;
+        singleDiscount = dval > 0 ? Math.min(shippingFee, dval) : shippingFee;
       } else {
-        // 'nominal' dan 'cashback' mengurangi total seperti perilaku aplikasi saat ini
-        discount = dval;
+        singleDiscount = dval;
       }
 
+      discount += Math.max(0, Math.round(singleDiscount));
+      appliedVouchers.push(voucher);
+      if (!appliedVoucher) appliedVoucher = voucher;
+    }
+
+    if (appliedVouchers.length > 0) {
       const preDiscountTotal = subtotal + tax + shippingFee;
       discount = Math.max(0, Math.min(Math.round(discount), preDiscountTotal));
-      appliedVoucher = voucher;
     }
 
     const total = Math.max(0, subtotal + tax + shippingFee - discount);
@@ -459,10 +474,10 @@ function createPaymentModel({
         quantity: 1,
       });
     }
-    if (discount > 0 && appliedVoucher) {
+    if (discount > 0 && appliedVouchers.length > 0) {
       itemDetails.push({
-        id: `VOC-${appliedVoucher.code}`.slice(0, 50),
-        name: `Diskon ${appliedVoucher.code}`.slice(0, 50),
+        id: `VOC-${appliedVouchers.map((v) => v.code).join('+')}`.slice(0, 50),
+        name: `Diskon ${appliedVouchers.map((v) => v.code).join('+')}`.slice(0, 50),
         price: -discount,
         quantity: 1,
       });
@@ -1034,6 +1049,7 @@ function createPaymentModel({
       items: body?.items,
       package_id: body?.package_id,
       voucher_code: body?.voucher_code,
+      voucher_codes: body?.voucher_codes,
     });
 
     const subscriptionSchedule = quote.isSubscription
@@ -1055,8 +1071,8 @@ function createPaymentModel({
         (quote.isSubscription
           ? 'Senin, 11:30 WIB (Makan Siang & Malam)'
           : deliveryBatch === 'Sore/Malam'
-          ? '17:00 - 18:30 WIB'
-          : '11:30 - 13:00 WIB')
+          ? '18:00 - 19:00 WIB'
+          : '12:00 - 13:00 WIB')
     );
 
     if (!quote.isSubscription) {

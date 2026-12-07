@@ -5,7 +5,7 @@ try {
   nodemailer = null;
 }
 
-async function sendVerificationOtp({ to, otp, name = 'Pelanggan NutriMeal' }) {
+async function sendMailWithFallback({ to, subject, text, html, devLabel, otp }) {
   const host = process.env.SMTP_HOST;
   const port = Number(process.env.SMTP_PORT) || 587;
   const user = process.env.SMTP_USER;
@@ -23,28 +23,61 @@ async function sendVerificationOtp({ to, otp, name = 'Pelanggan NutriMeal' }) {
     await transporter.sendMail({
       from: `"NutriMeal Catering" <${from}>`,
       to,
-      subject: `Kode Verifikasi Email NutriMeal: ${otp}`,
-      text: `Halo ${name},\n\nKode OTP verifikasi email Anda adalah: ${otp}\nKode ini berlaku selama 10 menit.\n\nJika Anda tidak merasa meminta kode ini, silakan abaikan email ini.`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
-          <h2 style="color: #065f46; margin-bottom: 8px;">Verifikasi Email NutriMeal</h2>
-          <p style="color: #334155; font-size: 14px;">Halo <b>${name}</b>,</p>
-          <p style="color: #334155; font-size: 14px;">Gunakan kode OTP berikut untuk memverifikasi alamat email Anda (berlaku selama 10 menit):</p>
-          <div style="margin: 20px 0; padding: 14px; background: #ecfdf5; border: 1px dashed #059669; border-radius: 8px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 8px; color: #065f46;">
-            ${otp}
-          </div>
-          <p style="color: #64748b; font-size: 12px;">Jika Anda tidak meminta verifikasi ini, silakan abaikan email ini.</p>
-        </div>
-      `,
+      subject,
+      text,
+      html,
     });
 
     return { sent: true, mode: 'smtp' };
   }
 
-  console.log(`📧 [DEV EMAIL OTP] Kode verifikasi untuk ${to}: ${otp} (berlaku 10 menit; SMTP belum diset di .env)`);
+  console.log(`📧 [DEV ${devLabel}] Kode OTP untuk ${to}: ${otp} (berlaku 10 menit; SMTP belum diset di .env)`);
   return { sent: false, mode: 'console_log' };
+}
+
+async function sendVerificationOtp({ to, otp, name = 'Pelanggan NutriMeal' }) {
+  return sendMailWithFallback({
+    to,
+    otp,
+    devLabel: 'EMAIL VERIFICATION OTP',
+    subject: `Kode Verifikasi Email NutriMeal: ${otp}`,
+    text: `Halo ${name},\n\nKode OTP verifikasi email Anda adalah: ${otp}\nKode ini berlaku selama 10 menit.\n\nJika Anda tidak merasa meminta kode ini, silakan abaikan email ini.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <h2 style="color: #065f46; margin-bottom: 8px;">Verifikasi Email NutriMeal</h2>
+        <p style="color: #334155; font-size: 14px;">Halo <b>${name}</b>,</p>
+        <p style="color: #334155; font-size: 14px;">Gunakan kode OTP berikut untuk memverifikasi alamat email Anda (berlaku selama 10 menit):</p>
+        <div style="margin: 20px 0; padding: 14px; background: #ecfdf5; border: 1px dashed #059669; border-radius: 8px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 8px; color: #065f46;">
+          ${otp}
+        </div>
+        <p style="color: #64748b; font-size: 12px;">Jika Anda tidak meminta verifikasi ini, silakan abaikan email ini.</p>
+      </div>
+    `,
+  });
+}
+
+async function sendPasswordResetOtp({ to, otp, name = 'Pelanggan NutriMeal' }) {
+  return sendMailWithFallback({
+    to,
+    otp,
+    devLabel: 'PASSWORD RESET OTP',
+    subject: `Kode OTP Reset Kata Sandi NutriMeal: ${otp}`,
+    text: `Halo ${name},\n\nKode OTP untuk mengatur ulang kata sandi akun NutriMeal Anda adalah: ${otp}\nKode ini berlaku selama 10 menit.\n\nJika Anda tidak meminta reset kata sandi, silakan abaikan email ini.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <h2 style="color: #065f46; margin-bottom: 8px;">Reset Kata Sandi NutriMeal</h2>
+        <p style="color: #334155; font-size: 14px;">Halo <b>${name}</b>,</p>
+        <p style="color: #334155; font-size: 14px;">Gunakan kode OTP berikut untuk mengatur ulang kata sandi akun Anda (berlaku selama 10 menit):</p>
+        <div style="margin: 20px 0; padding: 14px; background: #ecfdf5; border: 1px dashed #059669; border-radius: 8px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 8px; color: #065f46;">
+          ${otp}
+        </div>
+        <p style="color: #64748b; font-size: 12px;">Jika Anda tidak meminta reset kata sandi, abaikan email ini dan akun Anda tetap aman.</p>
+      </div>
+    `,
+  });
 }
 
 module.exports = {
   sendVerificationOtp,
+  sendPasswordResetOtp,
 };
