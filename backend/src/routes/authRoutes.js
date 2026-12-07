@@ -8,5 +8,7 @@ router.post('/google', authController.googleAuth);
 router.get('/customer-me', authController.getCustomerMe);
 router.post('/register', authController.registerAdmin);
 router.post('/customer-register', authController.registerCustomer);
+router.post('/send-email-verification', authController.sendEmailVerification);
+router.post('/verify-email', authController.verifyEmail);
 
 module.exports = router;

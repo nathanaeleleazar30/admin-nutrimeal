@@ -1,0 +1,50 @@
+let nodemailer = null;
+try {
+  nodemailer = require('nodemailer');
+} catch {
+  nodemailer = null;
+}
+
+async function sendVerificationOtp({ to, otp, name = 'Pelanggan NutriMeal' }) {
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM || user || 'no-reply@nutrimeal.id';
+
+  if (nodemailer && host && user && pass) {
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+    });
+
+    await transporter.sendMail({
+      from: `"NutriMeal Catering" <${from}>`,
+      to,
+      subject: `Kode Verifikasi Email NutriMeal: ${otp}`,
+      text: `Halo ${name},\n\nKode OTP verifikasi email Anda adalah: ${otp}\nKode ini berlaku selama 10 menit.\n\nJika Anda tidak merasa meminta kode ini, silakan abaikan email ini.`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
+          <h2 style="color: #065f46; margin-bottom: 8px;">Verifikasi Email NutriMeal</h2>
+          <p style="color: #334155; font-size: 14px;">Halo <b>${name}</b>,</p>
+          <p style="color: #334155; font-size: 14px;">Gunakan kode OTP berikut untuk memverifikasi alamat email Anda (berlaku selama 10 menit):</p>
+          <div style="margin: 20px 0; padding: 14px; background: #ecfdf5; border: 1px dashed #059669; border-radius: 8px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 8px; color: #065f46;">
+            ${otp}
+          </div>
+          <p style="color: #64748b; font-size: 12px;">Jika Anda tidak meminta verifikasi ini, silakan abaikan email ini.</p>
+        </div>
+      `,
+    });
+
+    return { sent: true, mode: 'smtp' };
+  }
+
+  console.log(`📧 [DEV EMAIL OTP] Kode verifikasi untuk ${to}: ${otp} (berlaku 10 menit; SMTP belum diset di .env)`);
+  return { sent: false, mode: 'console_log' };
+}
+
+module.exports = {
+  sendVerificationOtp,
+};

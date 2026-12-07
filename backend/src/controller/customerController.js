@@ -23,7 +23,7 @@ const customerController = {
       if (!customer) {
         return res.status(404).json({
           success: false,
-          message: `Pelanggan dengan ID ${id} tidak ditemukan`,
+          message: 'Akun pelanggan tidak ditemukan.',
         });
       }
       res.status(200).json({
@@ -42,7 +42,7 @@ const customerController = {
       if (!name || !email || !phone || !address) {
         return res.status(400).json({
           success: false,
-          message: 'Field name, email, phone, dan address wajib diisi',
+          message: 'Nama, email, nomor WhatsApp, dan alamat wajib diisi.',
         });
       }
 
@@ -65,25 +65,111 @@ const customerController = {
       if (!existing) {
         return res.status(404).json({
           success: false,
-          message: `Pelanggan dengan ID ${id} tidak ditemukan`,
+          message: 'Akun pelanggan tidak ditemukan.',
         });
       }
 
+      const payload = { ...req.body };
+
+      // Validasi nama jika diubah
+      if (payload.name !== undefined) {
+        const cleanName = String(payload.name).trim();
+        if (!cleanName) {
+          return res.status(400).json({
+            success: false,
+            message: 'Nama lengkap tidak boleh kosong.',
+          });
+        }
+        payload.name = cleanName;
+      }
+
+      // Validasi & cek duplikasi email jika mengubah email
+      if (payload.email !== undefined) {
+        const cleanEmail = String(payload.email).toLowerCase().trim();
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Format email tidak valid.',
+          });
+        }
+
+        if (cleanEmail !== String(existing.email || '').toLowerCase().trim()) {
+          const dup = await customerModel.findByEmail(cleanEmail);
+          if (dup && dup.id !== id) {
+            return res.status(409).json({
+              success: false,
+              message: 'Email sudah digunakan oleh akun lain.',
+            });
+          }
+          // Reset status verifikasi bila email diubah ke alamat baru
+          if (payload.is_verified === undefined) {
+            payload.is_verified = false;
+          }
+        }
+        payload.email = cleanEmail;
+      }
+
+      // Validasi & cek duplikasi nomor WhatsApp jika mengubah phone
+      if (payload.phone !== undefined) {
+        const digitsOnly = String(payload.phone).replace(/\D/g, '');
+        const isValidPrefix = digitsOnly.startsWith('08') || digitsOnly.startsWith('628');
+        if (!isValidPrefix || digitsOnly.length < 10 || digitsOnly.length > 15) {
+          return res.status(400).json({
+            success: false,
+            message: 'Format nomor WhatsApp tidak valid (contoh: 081234567890 atau +6281234567890).',
+          });
+        }
+
+        const existingDigits = String(existing.phone || '').replace(/\D/g, '');
+        if (digitsOnly !== existingDigits) {
+          const dupPhone = await customerModel.findByPhone(digitsOnly);
+          if (dupPhone && dupPhone.id !== id) {
+            return res.status(409).json({
+              success: false,
+              message: 'Nomor WhatsApp sudah digunakan oleh akun lain.',
+            });
+          }
+        }
+        payload.phone = digitsOnly;
+      }
+
       // Validasi kata sandi jika melakukan ubah password
-      if (req.body.new_password) {
-        if (existing.password && req.body.old_password && existing.password !== req.body.old_password) {
+      if (payload.new_password !== undefined && payload.new_password !== '') {
+        if (String(payload.new_password).length < 6) {
+          return res.status(400).json({
+            success: false,
+            message: 'Kata sandi baru minimal 6 karakter.',
+          });
+        }
+        if (existing.password && payload.old_password && existing.password !== payload.old_password) {
           return res.status(400).json({
             success: false,
             message: 'Kata sandi saat ini tidak cocok.',
           });
         }
-        req.body.password = req.body.new_password;
+        payload.password = payload.new_password;
       }
 
-      const updated = await customerModel.update(id, req.body);
+      const updated = await customerModel.update(id, payload);
+
+      let successMessage = 'Profil berhasil disimpan!';
+      const bodyKeys = Object.keys(req.body || {}).filter((k) => req.body[k] !== undefined);
+      if (payload.new_password) {
+        successMessage = 'Kata sandi berhasil diperbarui!';
+      } else if (bodyKeys.length === 1 && bodyKeys[0] === 'phone') {
+        successMessage = 'Nomor WhatsApp berhasil diperbarui!';
+      } else if (bodyKeys.length === 1 && bodyKeys[0] === 'name') {
+        successMessage = 'Nama profil berhasil diperbarui!';
+      } else if (bodyKeys.length === 1 && bodyKeys[0] === 'email') {
+        successMessage = 'Alamat email berhasil diperbarui!';
+      } else if (bodyKeys.length === 1 && bodyKeys[0] === 'avatar_url') {
+        successMessage = 'Foto profil berhasil diperbarui!';
+      }
+
       res.status(200).json({
         success: true,
-        message: 'Data pelanggan berhasil diperbarui',
+        message: successMessage,
         data: updated,
       });
     } catch (error) {
