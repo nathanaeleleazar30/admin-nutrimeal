@@ -29,6 +29,10 @@ const adminModel = {
     await pool.query(sql, params);
     return this.findById(id);
   },
+
+  async updatePassword(id, hashedPassword) {
+    await pool.query('UPDATE admins SET password = ? WHERE id = ?', [hashedPassword, id]);
+  },
 };
 
 module.exports = adminModel;
