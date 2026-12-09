@@ -4,11 +4,10 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Script from 'next/script';
-import { Leaf, Lock, Mail, ArrowRight, CheckCircle2, AlertCircle, User, Phone } from 'lucide-react';
+import { Leaf, Lock, Mail, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   
   // Login State
   const [email, setEmail] = useState('');
@@ -17,14 +16,6 @@ export default function AdminLoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  
-  // Register State
-  const [regName, setRegName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regWhatsapp, setRegWhatsapp] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regConfirmPassword, setRegConfirmPassword] = useState('');
-  const [regLoading, setRegLoading] = useState(false);
 
   // Forgot Password State
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
@@ -54,57 +45,6 @@ export default function AdminLoginPage() {
       setErrorMsg('Gagal terhubung ke server backend.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setSuccessMsg('');
-
-    if (regPassword.length < 6) {
-      setErrorMsg('Kata sandi admin minimal 6 karakter.');
-      return;
-    }
-
-    if (regPassword !== regConfirmPassword) {
-      setErrorMsg('Konfirmasi kata sandi tidak cocok.');
-      return;
-    }
-
-    setRegLoading(true);
-
-    try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: regName,
-          email: regEmail,
-          whatsapp: regWhatsapp,
-          password: regPassword,
-        }),
-      });
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        setSuccessMsg('Akun admin berhasil didaftarkan! Silakan masuk dengan akun baru Anda.');
-        setEmail(regEmail);
-        setPassword('');
-        setActiveTab('login');
-        // Reset form registrasi
-        setRegName('');
-        setRegEmail('');
-        setRegWhatsapp('');
-        setRegPassword('');
-        setRegConfirmPassword('');
-      } else {
-        setErrorMsg(data.message || 'Pendaftaran admin gagal.');
-      }
-    } catch {
-      setErrorMsg('Gagal terhubung ke server backend.');
-    } finally {
-      setRegLoading(false);
     }
   };
 
@@ -211,39 +151,6 @@ export default function AdminLoginPage() {
           <p className="text-xs text-slate-500 mt-1">
             Portal manajemen katering sehat terintegrasi MySQL & Express
           </p>
-
-          {/* Segmented Control: Masuk vs Daftar */}
-          <div className="flex bg-slate-100 p-1 rounded-xl mt-5 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('login');
-                setErrorMsg('');
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                activeTab === 'login'
-                  ? 'bg-white text-emerald-800 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('register');
-                setErrorMsg('');
-                setSuccessMsg('');
-              }}
-              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                activeTab === 'register'
-                  ? 'bg-white text-emerald-800 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Daftar Admin Baru
-            </button>
-          </div>
         </div>
 
         {/* Notifikasi Global */}
@@ -262,9 +169,8 @@ export default function AdminLoginPage() {
           )}
         </div>
 
-        {/* Tab 1: Form Login */}
-        {activeTab === 'login' ? (
-          <form onSubmit={handleLogin} className="p-8 pt-4 space-y-4">
+        {/* Form Login Admin (Hanya untuk admin terdaftar) */}
+        <form onSubmit={handleLogin} className="p-8 pt-4 space-y-4">
             <div>
               <label className="text-xs font-semibold text-slate-700 block mb-1">
                 Email Admin
@@ -360,131 +266,7 @@ export default function AdminLoginPage() {
               </svg>
               <span>{googleLoading ? 'Menghubungkan Google...' : 'Masuk dengan Akun Google'}</span>
             </button>
-
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('register');
-                  setErrorMsg('');
-                  setSuccessMsg('');
-                }}
-                className="text-xs text-emerald-800 hover:text-emerald-900 font-semibold"
-              >
-                Belum punya akun admin? Daftar di sini
-              </button>
-            </div>
           </form>
-        ) : (
-          /* Tab 2: Form Register Admin */
-          <form onSubmit={handleRegister} className="p-8 pt-4 space-y-3.5">
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Nama Lengkap Admin
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="Contoh: Nathanael Eleazar"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50 focus:bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Email Admin Resmi
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={regEmail}
-                  onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="nama.admin@nutrimeal.id"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50 focus:bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                No. WhatsApp / Telepon <span className="text-slate-400 font-normal">(opsional)</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  value={regWhatsapp}
-                  onChange={(e) => setRegWhatsapp(e.target.value)}
-                  placeholder="08123456789"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50 focus:bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Kata Sandi
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50 focus:bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Konfirmasi Kata Sandi
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  value={regConfirmPassword}
-                  onChange={(e) => setRegConfirmPassword(e.target.value)}
-                  placeholder="Ulangi kata sandi"
-                  className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50 focus:bg-white transition-colors"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={regLoading}
-              className="w-full py-2.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-xs shadow-md shadow-emerald-800/20 flex items-center justify-center gap-1.5 transition-all active:scale-98 disabled:opacity-50 mt-2"
-            >
-              <span>{regLoading ? 'Mendaftarkan ke Database...' : 'Daftarkan Akun Admin'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('login');
-                  setErrorMsg('');
-                }}
-                className="text-xs text-emerald-800 hover:text-emerald-900 font-semibold"
-              >
-                Sudah punya akun? Masuk di sini
-              </button>
-            </div>
-          </form>
-        )}
       </div>
 
       <Script src="https://accounts.google.com/gsi/client" strategy="lazyOnload" />
