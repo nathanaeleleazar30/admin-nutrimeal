@@ -66,10 +66,20 @@ function parseScheduledDays(schedule) {
   if (!raw) return [];
   const lower = raw.toLowerCase();
   if (lower.includes('belum')) return [];
-  if (lower === 'setiap hari') {
+  if (
+    lower === 'setiap hari' ||
+    lower === 'senin - jumat' ||
+    lower === 'senin-jumat' ||
+    lower === 'senin–jumat' ||
+    lower === 'senin s/d jumat'
+  ) {
     return [...OPERATIONAL_DAYS];
   }
   return ALL_WEEKDAYS.filter((day) => lower.includes(day.toLowerCase()));
+}
+
+function normalizeDeliveryTime(deliveryTime) {
+  return isEveningIndicator(deliveryTime) ? '18:00 - 19:00 WIB' : '12:00 - 13:00 WIB';
 }
 
 function resolveDeliveryBatch({ deliveryBatch, deliverySchedule, items } = {}) {
@@ -107,7 +117,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
   if (scheduledDays.length === 0) {
     return {
       can_order_now: false,
-      session: sessionLabel,
+      session: batch,
+      session_label: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
       cutoff_window: cutoffWindow,
@@ -129,7 +140,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
   if (isScheduledToday && isWithinTimeWindow) {
     return {
       can_order_now: true,
-      session: sessionLabel,
+      session: batch,
+      session_label: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
       cutoff_window: cutoffWindow,
@@ -148,7 +160,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
     const label = `${currentWib.dayName}, ${currentWib.dateLabel} • ${checkoutWindow}`;
     return {
       can_order_now: false,
-      session: sessionLabel,
+      session: batch,
+      session_label: sessionLabel,
       delivery_batch: batch,
       checkout_window: checkoutWindow,
       cutoff_window: cutoffWindow,
@@ -170,7 +183,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
       const label = `${futureWib.dayName}, ${futureWib.dateLabel} • ${checkoutWindow}`;
       return {
         can_order_now: false,
-        session: sessionLabel,
+        session: batch,
+        session_label: sessionLabel,
         delivery_batch: batch,
         checkout_window: checkoutWindow,
         cutoff_window: cutoffWindow,
@@ -190,7 +204,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
 
   return {
     can_order_now: false,
-    session: sessionLabel,
+    session: batch,
+    session_label: sessionLabel,
     delivery_batch: batch,
     checkout_window: checkoutWindow,
     cutoff_window: cutoffWindow,
@@ -288,6 +303,7 @@ function validateCheckoutWindow({ deliveryBatch, deliverySchedule, items, now = 
 module.exports = {
   getWibTimeParts,
   parseScheduledDays,
+  normalizeDeliveryTime,
   resolveDeliveryBatch,
   getMealOrderAvailability,
   getCheckoutSlotsStatus,

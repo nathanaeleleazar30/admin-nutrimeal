@@ -96,7 +96,7 @@ const initialFaqs: FaqItem[] = [
     id: 'faq-8',
     question: 'Berapa lama masa berlaku paket langganan?',
     answer:
-      'Masa berlaku paket sesuai jenis yang dipilih: Paket Mingguan berlaku 7 hari, Paket Bulanan berlaku 30 hari. Paket bisa diperpanjang otomatis (auto-renew) yang bisa diaktifkan/nonaktifkan di halaman Langganan Saya.',
+      'Masa berlaku paket sesuai jenis dan kuota porsi yang dipilih: Paket Mingguan berlaku 5–7 hari, Paket Bulanan berlaku 30 hari hingga seluruh kuota porsi selesai.',
     category: 'Langganan',
     isActive: false,
     viewCount: 134,

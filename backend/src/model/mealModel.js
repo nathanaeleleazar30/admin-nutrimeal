@@ -1,4 +1,14 @@
 const pool = require('../lib/db');
+const { normalizeDeliveryTime, parseScheduledDays } = require('../lib/checkoutSchedule');
+
+function formatMealRow(row, counts = {}) {
+  if (!row) return null;
+  return {
+    ...row,
+    delivery_time: normalizeDeliveryTime(row.delivery_time),
+    order_count: Number(counts[String(row.id)] || 0),
+  };
+}
 
 async function getMealOrderCounts() {
   const counts = {};
@@ -56,6 +66,24 @@ async function getMealOrderCounts() {
         }
       }
     }
+
+    // 3. Hitung juga porsi langganan harian yang sudah Terkirim
+    try {
+      const [subDelivRows] = await pool.query(`
+        SELECT meal_id, COUNT(*) AS cnt
+        FROM subscription_daily_selections
+        WHERE delivery_status = 'Terkirim'
+        GROUP BY meal_id
+      `);
+      for (const s of subDelivRows || []) {
+        if (s.meal_id) {
+          const key = String(s.meal_id);
+          counts[key] = (counts[key] || 0) + Number(s.cnt || 0);
+        }
+      }
+    } catch {
+      // Abaikan jika tabel subscription_daily_selections belum ada
+    }
   } catch (err) {
     console.warn('⚠️ [mealModel] Gagal menghitung order_count:', err.message);
   }
@@ -65,12 +93,19 @@ async function getMealOrderCounts() {
 
 // Model adalah SATU-SATUNYA tempat query SQL ke database dengan placeholder '?'
 const mealModel = {
-  async getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day } = {}) {
+  async getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day, include_inactive } = {}) {
     let sql = 'SELECT * FROM meals WHERE 1=1';
     const params = [];
 
+    const includeInactive =
+      include_inactive === true || include_inactive === '1' || include_inactive === 'true';
+    if (!includeInactive) {
+      sql += ' AND is_available = 1';
+    }
+
     if (day && day !== 'Semua') {
-      sql += " AND (LOWER(TRIM(schedule)) = 'setiap hari' OR LOWER(schedule) LIKE ?)";
+      sql +=
+        " AND (LOWER(TRIM(schedule)) = 'setiap hari' OR LOWER(TRIM(schedule)) IN ('senin - jumat', 'senin-jumat', 'senin–jumat') OR LOWER(schedule) LIKE ?)";
       params.push(`%${String(day).trim().toLowerCase()}%`);
     }
 
@@ -108,10 +143,16 @@ const mealModel = {
     sql += ' ORDER BY created_at DESC';
     const [rows] = await pool.query(sql, params);
     const counts = await getMealOrderCounts();
-    return rows.map((r) => ({
-      ...r,
-      order_count: Number(counts[String(r.id)] || 0),
-    }));
+    let result = rows.map((r) => formatMealRow(r, counts));
+
+    if (day && day !== 'Semua') {
+      const targetLower = String(day).trim().toLowerCase();
+      result = result.filter((r) =>
+        parseScheduledDays(r.schedule).some((d) => d.toLowerCase() === targetLower)
+      );
+    }
+
+    return result;
   },
 
   async getById(id) {
@@ -119,10 +160,7 @@ const mealModel = {
     const [rows] = await pool.query(sql, [id]);
     if (!rows[0]) return null;
     const counts = await getMealOrderCounts();
-    return {
-      ...rows[0],
-      order_count: Number(counts[String(rows[0].id)] || 0),
-    };
+    return formatMealRow(rows[0], counts);
   },
 
   async create(data) {
@@ -149,7 +187,7 @@ const mealModel = {
         ? (data.event_tags || data.eventTags).join(', ')
         : (data.event_tags || data.eventTags || 'Rapat Kantor, Syukuran, Harian'),
       data.schedule || 'Setiap Hari',
-      data.delivery_time || data.deliveryTime || '12:00 - 13:00 WIB',
+      normalizeDeliveryTime(data.delivery_time || data.deliveryTime || '12:00 - 13:00 WIB'),
       data.protein || data.nutrition?.protein || '30g',
       data.fat || data.nutrition?.fat || '10g',
       data.carbs || data.nutrition?.carbs || '45g',
@@ -199,7 +237,7 @@ const mealModel = {
       rawVeg !== undefined ? rawVeg : 0,
       rawEventTags !== undefined ? rawEventTags : 'Rapat Kantor, Syukuran, Harian',
       data.schedule !== undefined ? data.schedule : existing.schedule,
-      rawDelivery !== undefined ? rawDelivery : existing.delivery_time,
+      rawDelivery !== undefined ? normalizeDeliveryTime(rawDelivery) : existing.delivery_time,
       rawProtein !== undefined ? rawProtein : existing.protein,
       rawFat !== undefined ? rawFat : existing.fat,
       rawCarbs !== undefined ? rawCarbs : existing.carbs,

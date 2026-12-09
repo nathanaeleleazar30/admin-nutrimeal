@@ -1,4 +1,4 @@
-﻿// Central Data Store for NutriMeal Backend & UMKM Dashboard Operations
+// Central Data Store for NutriMeal Backend & UMKM Dashboard Operations
 
 export interface NutritionInfo {
   calories: number;
@@ -35,6 +35,11 @@ export interface CateringPackage {
   price: number;
   portions: string;
   portionCount: number;
+  totalDays?: number;
+  totalPortions?: number;
+  mealSlot?: 'Siang & Malam' | 'Makan Siang' | 'Makan Malam';
+  subscriberCount?: number;
+  isPopular?: boolean;
   targetAudience: 'Personal' | 'Korporat / Kantor' | 'Keluarga';
   salesCount: number;
   percentage: number;
@@ -124,18 +129,20 @@ export interface VoucherPromo {
 export interface ActiveSubscription {
   id: string;
   customerId: string;
+  packageId?: string;
   customerName: string;
   customerPhone: string;
   packageName: string;
   mealSlot: 'Makan Siang' | 'Makan Malam' | 'Siang & Malam' | 'Full Day (3x)';
-  deliveryTimeSlot: string; // e.g. '11.30 â€“ 13.00 WIB (Slot Utama)'
+  deliveryTimeSlot: string; // e.g. '11.30 – 13.00 WIB (Slot Utama)'
   startDate: string;
   endDate: string;
   daysRemaining: number;
   totalDays: number;
+  totalPortions?: number;
+  remainingPortions?: number;
   status: 'Aktif' | 'Dijeda' | 'Selesai';
   pauseReason?: string;
-  autoRenew: boolean;
   address: string;
 }
 

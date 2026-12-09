@@ -20,10 +20,23 @@ import {
   AlertCircle,
   CheckCircle2,
   Phone,
+  Sparkles,
+  History,
 } from 'lucide-react';
 
 type PackageType = 'Harian' | 'Mingguan' | 'Bulanan' | 'Prasmanan / Event';
 type TargetAudience = 'Personal' | 'Korporat / Kantor' | 'Keluarga';
+type MealSlotType = 'Siang & Malam' | 'Makan Siang' | 'Makan Malam';
+
+interface SubscriptionHistoryItem {
+  id: string;
+  delivery_date: string;
+  delivery_batch: 'Pagi/Siang' | 'Sore/Malam';
+  meal_id: string;
+  meal_name?: string;
+  selection_source: 'customer' | 'auto_best_seller' | 'single_schedule';
+  delivery_status: string;
+}
 
 const COLOR_OPTIONS = [
   { label: 'Hijau Emerald', value: '#059669' },
@@ -48,9 +61,17 @@ export default function AdminPackagesPage() {
   const [formDescription, setFormDescription] = useState('');
   const [formPrice, setFormPrice] = useState(350000);
   const [formPortions, setFormPortions] = useState('10 Porsi');
+  const [formTotalDays, setFormTotalDays] = useState(5);
+  const [formTotalPortions, setFormTotalPortions] = useState(10);
+  const [formMealSlot, setFormMealSlot] = useState<MealSlotType>('Siang & Malam');
   const [formTarget, setFormTarget] = useState<TargetAudience>('Personal');
   const [formMeals, setFormMeals] = useState('');
   const [formColor, setFormColor] = useState('#059669');
+
+  // History modal state
+  const [historySub, setHistorySub] = useState<ActiveSubscription | null>(null);
+  const [historyItems, setHistoryItems] = useState<SubscriptionHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const fetchData = async () => {
     try {
@@ -80,6 +101,9 @@ export default function AdminPackagesPage() {
     setFormDescription('');
     setFormPrice(175000);
     setFormPortions('14x Makan (Siang & Malam)');
+    setFormTotalDays(7);
+    setFormTotalPortions(14);
+    setFormMealSlot('Siang & Malam');
     setFormTarget('Personal');
     setFormMeals('');
     setFormColor('#059669');
@@ -93,6 +117,9 @@ export default function AdminPackagesPage() {
     setFormDescription(pkg.description);
     setFormPrice(pkg.price);
     setFormPortions(pkg.portions);
+    setFormTotalDays(pkg.totalDays ?? 30);
+    setFormTotalPortions(pkg.totalPortions ?? pkg.portionCount ?? 60);
+    setFormMealSlot(pkg.mealSlot ?? 'Siang & Malam');
     setFormTarget(pkg.targetAudience);
     setFormMeals(pkg.includedMeals.join(', '));
     setFormColor(pkg.color);
@@ -107,6 +134,10 @@ export default function AdminPackagesPage() {
       description: formDescription,
       price: formPrice,
       portions: formPortions,
+      portionCount: formTotalPortions,
+      totalDays: formTotalDays,
+      totalPortions: formTotalPortions,
+      mealSlot: formMealSlot,
       targetAudience: formTarget,
       includedMeals: formMeals.split(',').map((m) => m.trim()).filter(Boolean),
       color: formColor,
@@ -139,6 +170,7 @@ export default function AdminPackagesPage() {
   };
 
   const handleToggleSubStatus = async (sub: ActiveSubscription) => {
+    if (sub.status === 'Selesai') return;
     const newStatus = sub.status === 'Aktif' ? 'Dijeda' : 'Aktif';
     const reason =
       newStatus === 'Dijeda'
@@ -163,6 +195,23 @@ export default function AdminPackagesPage() {
       }
     } catch {
       alert('Gagal memperbarui status langganan');
+    }
+  };
+
+  const openHistoryModal = async (sub: ActiveSubscription) => {
+    setHistorySub(sub);
+    setHistoryItems([]);
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(`/api/subscriptions/${sub.id}/history`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setHistoryItems(data.data.history || []);
+      }
+    } catch {
+      setHistoryItems([]);
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -262,10 +311,18 @@ export default function AdminPackagesPage() {
                   />
 
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                        {pkg.type}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
+                          {pkg.type}
+                        </span>
+                        {pkg.isPopular && (
+                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" />
+                            Paling Populer
+                          </span>
+                        )}
+                      </div>
                       <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
                         <TrendingUp className="w-3 h-3" />
                         {pkg.percentage}% Penjualan
@@ -277,14 +334,20 @@ export default function AdminPackagesPage() {
 
                     <div className="mt-4 p-3 bg-slate-50 rounded-lg space-y-2 text-xs">
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Porsi:</span>
-                        <span className="font-semibold text-slate-800">{pkg.portions}</span>
+                        <span className="text-slate-500">Durasi &amp; Kuota:</span>
+                        <span className="font-semibold text-slate-800">
+                          {pkg.totalDays ?? '-'} Hari &bull; {pkg.totalPortions ?? pkg.portionCount} Porsi
+                        </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Target Pelanggan:</span>
-                        <span className="font-semibold text-slate-800 flex items-center gap-1">
-                          <Users className="w-3.5 h-3.5 text-slate-400" />
-                          {pkg.targetAudience}
+                        <span className="text-slate-500">Sesi Makan:</span>
+                        <span className="font-semibold text-slate-800">{pkg.mealSlot || 'Siang & Malam'}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Pelanggan Aktif:</span>
+                        <span className="font-bold text-emerald-700 flex items-center gap-1">
+                          <Users className="w-3.5 h-3.5" />
+                          {pkg.subscriberCount ?? 0} Subscriber
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -360,7 +423,13 @@ export default function AdminPackagesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {subscriptions.map((sub) => (
+            {subscriptions.map((sub) => {
+              const totalPortions = sub.totalPortions ?? sub.totalDays * (sub.mealSlot === 'Siang & Malam' ? 2 : 1);
+              const remainingPortions = sub.remainingPortions ?? sub.daysRemaining * (sub.mealSlot === 'Siang & Malam' ? 2 : 1);
+              const usedPortions = Math.max(0, totalPortions - remainingPortions);
+              const progressPct = totalPortions > 0 ? Math.min(100, Math.round((usedPortions / totalPortions) * 100)) : 0;
+
+              return (
               <div
                 key={sub.id}
                 className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between hover:shadow-md transition-all"
@@ -376,10 +445,14 @@ export default function AdminPackagesPage() {
                               ? 'bg-emerald-100 text-emerald-800'
                               : sub.status === 'Dijeda'
                               ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-100 text-slate-600'
+                              : 'bg-slate-200 text-slate-700'
                           }`}
                         >
-                          {sub.status === 'Aktif' ? '● AKTIF' : '⏸ DIJEDA (CUTI)'}
+                          {sub.status === 'Aktif'
+                            ? '● AKTIF'
+                            : sub.status === 'Dijeda'
+                            ? '⏸ DIJEDA (CUTI)'
+                            : '✓ SELESAI'}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1">
@@ -391,6 +464,22 @@ export default function AdminPackagesPage() {
                     <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                       {sub.packageName}
                     </span>
+                  </div>
+
+                  {/* Progress Pemakaian Porsi */}
+                  <div className="mt-4 rounded-xl bg-slate-50 p-3 border border-slate-100">
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-semibold text-slate-600">Progress Kuota Porsi</span>
+                      <span className="font-black text-emerald-800">
+                        {remainingPortions} / {totalPortions} Porsi Tersisa
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
                   </div>
 
                   {/* Detail Grid */}
@@ -431,34 +520,47 @@ export default function AdminPackagesPage() {
                   )}
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400 truncate max-w-[200px]" title={sub.address}>
+                <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-400 truncate max-w-[180px]" title={sub.address}>
                     📍 {sub.address}
                   </span>
 
-                  <button
-                    onClick={() => handleToggleSubStatus(sub)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                      sub.status === 'Aktif'
-                        ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                        : 'bg-emerald-800 text-white hover:bg-emerald-900'
-                    }`}
-                  >
-                    {sub.status === 'Aktif' ? (
-                      <>
-                        <PauseCircle className="w-3.5 h-3.5" />
-                        <span>Jeda Langganan</span>
-                      </>
-                    ) : (
-                      <>
-                        <PlayCircle className="w-3.5 h-3.5" />
-                        <span>Aktifkan Kembali</span>
-                      </>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => openHistoryModal(sub)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                    >
+                      <History className="w-3.5 h-3.5" />
+                      <span>Riwayat Harian</span>
+                    </button>
+
+                    {sub.status !== 'Selesai' && (
+                      <button
+                        onClick={() => handleToggleSubStatus(sub)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          sub.status === 'Aktif'
+                            ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                            : 'bg-emerald-800 text-white hover:bg-emerald-900'
+                        }`}
+                      >
+                        {sub.status === 'Aktif' ? (
+                          <>
+                            <PauseCircle className="w-3.5 h-3.5" />
+                            <span>Jeda Langganan</span>
+                          </>
+                        ) : (
+                          <>
+                            <PlayCircle className="w-3.5 h-3.5" />
+                            <span>Aktifkan Kembali</span>
+                          </>
+                        )}
+                      </button>
                     )}
-                  </button>
+                  </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -539,7 +641,7 @@ export default function AdminPackagesPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Jumlah Porsi *</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Label Jumlah Porsi *</label>
                   <input
                     type="text"
                     required
@@ -548,6 +650,43 @@ export default function AdminPackagesPage() {
                     onChange={(e) => setFormPortions(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Total Hari *</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={formTotalDays}
+                    onChange={(e) => setFormTotalDays(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Total Porsi *</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={formTotalPortions}
+                    onChange={(e) => setFormTotalPortions(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Sesi Makan *</label>
+                  <select
+                    value={formMealSlot}
+                    onChange={(e) => setFormMealSlot(e.target.value as MealSlotType)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 bg-white"
+                  >
+                    <option value="Siang & Malam">Siang &amp; Malam</option>
+                    <option value="Makan Siang">Makan Siang</option>
+                    <option value="Makan Malam">Makan Malam</option>
+                  </select>
                 </div>
               </div>
 
@@ -610,6 +749,74 @@ export default function AdminPackagesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Riwayat Pengiriman Harian Pelanggan */}
+      {historySub && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-xl overflow-hidden max-h-[85vh] flex flex-col">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div>
+                <h2 className="text-sm font-black text-slate-800 flex items-center gap-2">
+                  <History className="w-4 h-4 text-emerald-700" />
+                  Riwayat Pengiriman Harian
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {historySub.customerName} &bull; {historySub.packageName}
+                </p>
+              </div>
+              <button
+                onClick={() => setHistorySub(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
+              {historyLoading ? (
+                <div className="py-8 text-center text-xs text-slate-400">Memuat riwayat pengiriman...</div>
+              ) : historyItems.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  Belum ada riwayat pilihan atau pengiriman harian tercatat untuk langganan ini.
+                </div>
+              ) : (
+                historyItems.map((h) => (
+                  <div
+                    key={h.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-slate-800">
+                        {h.meal_name || h.meal_id}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {h.delivery_date} &bull; {h.delivery_batch === 'Pagi/Siang' ? 'Makan Siang' : 'Makan Malam'} &bull;{' '}
+                        {h.selection_source === 'customer'
+                          ? 'Dipilih Customer'
+                          : h.selection_source === 'auto_best_seller'
+                          ? 'Auto Best Seller'
+                          : 'Jadwal Tunggal'}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        h.delivery_status === 'Terkirim'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : h.delivery_status === 'Dalam Pengiriman'
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : h.delivery_status === 'Siap Disiapkan'
+                          ? 'bg-sky-100 text-sky-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {h.delivery_status}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

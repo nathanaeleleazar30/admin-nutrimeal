@@ -6,11 +6,58 @@ const defaultAdminNotification = require('../model/adminNotificationModel');
 const { resolveDeliveryBatch, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
 const SHIPPING_FEE_IDR = 10000;
+const SHIPPING_ORIGIN_LAT = -7.9718; // Fakultas Vokasi Universitas Brawijaya Dieng
+const SHIPPING_ORIGIN_LNG = 112.5963;
+const SHIPPING_RATE_PER_KM = 2000;
+const SHIPPING_MIN_FEE_IDR = 2000;
 const TAX_RATE = 0;
 const QRIS_EXPIRY_MINUTES = 15;
 const CREATING_STALE_MS = 10000;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function calculateHaversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function computeDynamicShippingFee({ latitude, longitude } = {}) {
+  const lat = latitude !== undefined && latitude !== null && latitude !== '' ? Number(latitude) : NaN;
+  const lng = longitude !== undefined && longitude !== null && longitude !== '' ? Number(longitude) : NaN;
+
+  const hasValidCoords =
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0);
+
+  if (!hasValidCoords) {
+    return {
+      shippingFee: SHIPPING_FEE_IDR,
+      distanceKm: null,
+    };
+  }
+
+  const distanceKm = calculateHaversineKm(SHIPPING_ORIGIN_LAT, SHIPPING_ORIGIN_LNG, lat, lng);
+  const shippingFee = Math.max(SHIPPING_MIN_FEE_IDR, Math.round(distanceKm * SHIPPING_RATE_PER_KM));
+  return {
+    shippingFee,
+    distanceKm: Number(distanceKm.toFixed(2)),
+  };
+}
 
 function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value.trim());
@@ -127,27 +174,38 @@ function computeSubscriptionSchedule(pkg, now = new Date()) {
     return null;
   }
 
-  let totalDays = 7;
-  if (pkgType === 'Harian') {
-    totalDays = 1;
-  } else if (pkgType === 'Bulanan') {
-    totalDays = 30;
-  } else if (pkgType === 'Mingguan') {
-    const lowerName = String(pkg.name || '').toLowerCase();
-    totalDays = lowerName.includes('5 hari') ? 5 : 7;
+  let totalDays = Number(pkg.total_days || 0);
+  if (!totalDays || totalDays <= 0) {
+    totalDays = 7;
+    if (pkgType === 'Harian') {
+      totalDays = 1;
+    } else if (pkgType === 'Bulanan') {
+      totalDays = 30;
+    } else if (pkgType === 'Mingguan') {
+      const lowerName = String(pkg.name || '').toLowerCase();
+      totalDays = lowerName.includes('5 hari') ? 5 : 7;
+    }
   }
 
   const startDate = getTodayWibYmd(now);
   const endDate = addDaysYmd(startDate, totalDays - 1);
 
-  const portionsLower = String(pkg.portions || '').toLowerCase();
-  let mealSlot = 'Siang & Malam';
-  if (portionsLower.includes('full day') || portionsLower.includes('3x')) {
-    mealSlot = 'Full Day (3x)';
-  } else if (portionsLower.includes('makan siang') && !portionsLower.includes('malam')) {
-    mealSlot = 'Makan Siang';
-  } else if (portionsLower.includes('makan malam') && !portionsLower.includes('siang')) {
-    mealSlot = 'Makan Malam';
+  let mealSlot = pkg.meal_slot || '';
+  if (!mealSlot) {
+    const portionsLower = String(pkg.portions || '').toLowerCase();
+    mealSlot = 'Siang & Malam';
+    if (portionsLower.includes('full day') || portionsLower.includes('3x')) {
+      mealSlot = 'Full Day (3x)';
+    } else if (portionsLower.includes('makan siang') && !portionsLower.includes('malam')) {
+      mealSlot = 'Makan Siang';
+    } else if (portionsLower.includes('makan malam') && !portionsLower.includes('siang')) {
+      mealSlot = 'Makan Malam';
+    }
+  }
+
+  let totalPortions = Number(pkg.total_portions || 0);
+  if (!totalPortions || totalPortions <= 0) {
+    totalPortions = mealSlot === 'Siang & Malam' ? totalDays * 2 : mealSlot === 'Full Day (3x)' ? totalDays * 3 : totalDays;
   }
 
   const deliveryTimeSlot =
@@ -158,6 +216,8 @@ function computeSubscriptionSchedule(pkg, now = new Date()) {
   return {
     total_days: totalDays,
     days_remaining: totalDays,
+    total_portions: totalPortions,
+    remaining_portions: totalPortions,
     start_date: startDate,
     end_date: endDate,
     meal_slot: mealSlot,
@@ -258,7 +318,10 @@ function createPaymentModel({
   adminNotification = defaultAdminNotification,
   getNow = () => new Date(),
 } = {}) {
-  async function calculateQuote({ items, package_id, voucher_code, voucher_codes }, queryExecutor = pool) {
+  async function calculateQuote(
+    { items, package_id, voucher_code, voucher_codes, latitude, longitude },
+    queryExecutor = pool
+  ) {
     const hasItems = Array.isArray(items) && items.length > 0;
     const hasPackage = typeof package_id === 'string' && package_id.trim().length > 0;
 
@@ -382,7 +445,7 @@ function createPaymentModel({
     }
 
     const tax = 0;
-    const shippingFee = SHIPPING_FEE_IDR;
+    const { shippingFee, distanceKm } = computeDynamicShippingFee({ latitude, longitude });
     let discount = 0;
     let appliedVoucher = null;
     const appliedVouchers = [];
@@ -494,6 +557,7 @@ function createPaymentModel({
       subtotal,
       tax,
       shipping_fee: shippingFee,
+      distance_km: distanceKm,
       discount,
       total,
       portions_count: totalPortions,
@@ -610,8 +674,9 @@ function createPaymentModel({
               `INSERT INTO subscriptions (
                 id, customer_id, customer_name, customer_phone, package_name,
                 meal_slot, delivery_time_slot, start_date, end_date,
-                days_remaining, total_days, status, pause_reason, auto_renew, address
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', NULL, 1, ?)`,
+                days_remaining, total_days, status, pause_reason, auto_renew, address,
+                package_id, total_portions, remaining_portions
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', NULL, 1, ?, ?, ?, ?)`,
               [
                 subId,
                 payment.customer_id,
@@ -625,6 +690,9 @@ function createPaymentModel({
                 schedule.days_remaining,
                 schedule.total_days,
                 customerAddress,
+                snapshot.package.id || null,
+                schedule.total_portions || schedule.total_days,
+                schedule.remaining_portions || schedule.total_days,
               ]
             );
 
@@ -1050,6 +1118,8 @@ function createPaymentModel({
       package_id: body?.package_id,
       voucher_code: body?.voucher_code,
       voucher_codes: body?.voucher_codes,
+      latitude: body?.latitude,
+      longitude: body?.longitude,
     });
 
     const subscriptionSchedule = quote.isSubscription
@@ -1106,6 +1176,9 @@ function createPaymentModel({
             type: quote.package.type,
             price: Number(quote.package.price),
             portions: quote.package.portions,
+            total_days: quote.package.total_days,
+            total_portions: quote.package.total_portions,
+            meal_slot: quote.package.meal_slot,
           }
         : null,
       subscription_schedule: subscriptionSchedule,
@@ -1548,6 +1621,8 @@ module.exports = {
   mapMidtransToPaymentStatus,
   computeSubscriptionSchedule,
   computeRequestHash,
+  calculateHaversineKm,
+  computeDynamicShippingFee,
   isValidUuid,
   formatPaymentResponse,
 };

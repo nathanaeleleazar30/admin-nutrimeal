@@ -9,6 +9,10 @@ const paymentController = {
         package_id: req.body?.package_id,
         voucher_code: req.body?.voucher_code,
         voucher_codes: req.body?.voucher_codes,
+        latitude: req.body?.latitude,
+        longitude: req.body?.longitude,
+        distance_km: req.body?.distance_km,
+        shipping_fee: req.body?.shipping_fee,
       });
 
       return res.status(200).json({
@@ -20,6 +24,7 @@ const paymentController = {
           subtotal: result.subtotal,
           tax: result.tax,
           shipping_fee: result.shipping_fee,
+          distance_km: result.distance_km ?? null,
           discount: result.discount,
           total: result.total,
           voucher_code: result.voucher ? result.voucher.code : null,

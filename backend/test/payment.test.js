@@ -921,3 +921,173 @@ test('checkoutSchedule enforces lunch (00:00-11:00 WIB) and dinner (13:00-17:00 
       err.availability?.next_available_day === 'Rabu'
   );
 });
+
+test('computeSubscriptionSchedule calculates total_portions, remaining_portions, and daily selection exports exist', () => {
+  const { computeSubscriptionSchedule } = require('../src/model/paymentModel');
+  const subscriptionDailyModel = require('../src/model/subscriptionDailyModel');
+  const subscriptionController = require('../src/controller/subscriptionController');
+
+  const scheduleExplicit = computeSubscriptionSchedule(
+    {
+      id: 'pkg-popular',
+      name: 'Paket Bulanan Lengkap',
+      type: 'Bulanan',
+      total_days: 30,
+      total_portions: 60,
+      meal_slot: 'Siang & Malam',
+    },
+    new Date('2026-12-07T03:00:00Z')
+  );
+  assert.equal(scheduleExplicit.total_days, 30);
+  assert.equal(scheduleExplicit.days_remaining, 30);
+  assert.equal(scheduleExplicit.total_portions, 60);
+  assert.equal(scheduleExplicit.remaining_portions, 60);
+  assert.equal(scheduleExplicit.meal_slot, 'Siang & Malam');
+
+  const scheduleLunchOnly = computeSubscriptionSchedule(
+    {
+      id: 'pkg-lunch',
+      name: 'Paket Hemat Siang',
+      type: 'Bulanan',
+      portions: '30x Makan Siang',
+    },
+    new Date('2026-12-07T03:00:00Z')
+  );
+  assert.equal(scheduleLunchOnly.total_days, 30);
+  assert.equal(scheduleLunchOnly.total_portions, 30);
+  assert.equal(scheduleLunchOnly.remaining_portions, 30);
+  assert.equal(scheduleLunchOnly.meal_slot, 'Makan Siang');
+
+  assert.equal(typeof subscriptionDailyModel.getDailySelectionsForSubscription, 'function');
+  assert.equal(typeof subscriptionDailyModel.selectMealForDate, 'function');
+  assert.equal(typeof subscriptionDailyModel.getDailyQueue, 'function');
+  assert.equal(typeof subscriptionDailyModel.lockSessionAndAssignBestSeller, 'function');
+  assert.equal(typeof subscriptionDailyModel.updateDeliveryStatus, 'function');
+  assert.equal(typeof subscriptionDailyModel.getSubscriptionHistory, 'function');
+
+  assert.equal(typeof subscriptionController.getDailyQueue, 'function');
+  assert.equal(typeof subscriptionController.lockSession, 'function');
+  assert.equal(typeof subscriptionController.updateDeliveryStatus, 'function');
+  assert.equal(typeof subscriptionController.getDailySelections, 'function');
+  assert.equal(typeof subscriptionController.selectMeal, 'function');
+  assert.equal(typeof subscriptionController.getHistory, 'function');
+});
+
+test('meals availability.session, delivery_time normalization, and dynamic subscription delivery_time_slot without auto_renew', () => {
+  const { normalizeDeliveryTime, getMealOrderAvailability } = require('../src/lib/checkoutSchedule');
+  const subscriptionModel = require('../src/model/subscriptionModel');
+
+  assert.equal(normalizeDeliveryTime('11:30 - 13:00 WIB'), '12:00 - 13:00 WIB');
+  assert.equal(normalizeDeliveryTime('17:00 - 18:30 WIB'), '18:00 - 19:00 WIB');
+
+  const wibMonMorning = new Date(Date.UTC(2026, 11, 7, 10 - 7, 0, 0)); // Mon 10:00 WIB
+  const dinnerAvail = getMealOrderAvailability(
+    { name: 'Opor Ayam', schedule: 'Setiap Hari Rabu', delivery_time: '18:00 - 19:00 WIB' },
+    wibMonMorning
+  );
+  assert.equal(dinnerAvail.session, 'Sore/Malam');
+  assert.deepEqual(dinnerAvail.scheduled_days, ['Rabu']);
+
+  const lunchAvail = getMealOrderAvailability(
+    { name: 'Grilled Chicken', schedule: 'Setiap Hari', delivery_time: '12:00 - 13:00 WIB' },
+    wibMonMorning
+  );
+  assert.equal(lunchAvail.session, 'Pagi/Siang');
+  assert.deepEqual(lunchAvail.scheduled_days, ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']);
+
+  // Date formatting must not shift backwards on local midnight Date objects
+  const localMidnight = new Date(2026, 11, 9, 0, 0, 0);
+  assert.equal(subscriptionModel.formatDateYmd(localMidnight), '2026-12-09');
+
+  // Dynamic delivery_time_slot
+  const wibMon12 = new Date(Date.UTC(2026, 11, 7, 12 - 7, 0, 0));
+  const wibMon15 = new Date(Date.UTC(2026, 11, 7, 15 - 7, 0, 0));
+  const wibMon20 = new Date(Date.UTC(2026, 11, 7, 20 - 7, 0, 0));
+  const wibFri20 = new Date(Date.UTC(2026, 11, 11, 20 - 7, 0, 0));
+  const wibSat10 = new Date(Date.UTC(2026, 11, 12, 10 - 7, 0, 0));
+
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Dijeda', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibMon12),
+    'Langganan dijeda'
+  );
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Aktif', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibMon12),
+    '12:00 - 13:00 WIB (Makan Siang Hari Ini)'
+  );
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Aktif', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibMon15),
+    '18:00 - 19:00 WIB (Makan Malam Hari Ini)'
+  );
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Aktif', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibMon20),
+    '12:00 - 13:00 WIB (Makan Siang Besok)'
+  );
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Aktif', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibFri20),
+    '12:00 - 13:00 WIB (Makan Siang Senin)'
+  );
+  assert.equal(
+    subscriptionModel.computeDynamicDeliveryTimeSlot({ status: 'Aktif', meal_slot: 'Siang & Malam', remaining_portions: 10 }, wibSat10),
+    '12:00 - 13:00 WIB (Makan Siang Senin)'
+  );
+
+  const formattedRow = subscriptionModel.formatSubscriptionRow(
+    {
+      id: 'sub-1',
+      status: 'Aktif',
+      meal_slot: 'Siang & Malam',
+      start_date: localMidnight,
+      end_date: new Date(2026, 11, 16, 0, 0, 0),
+      total_days: 7,
+      days_remaining: 7,
+      total_portions: 14,
+      remaining_portions: 14,
+      auto_renew: 1,
+    },
+    wibMon15
+  );
+  assert.equal('auto_renew' in formattedRow, false);
+  assert.equal(formattedRow.start_date, '2026-12-09');
+  assert.equal(formattedRow.end_date, '2026-12-16');
+  assert.equal(formattedRow.delivery_time_slot, '18:00 - 19:00 WIB (Makan Malam Hari Ini)');
+});
+
+test('dynamic Haversine shipping fee from UB Vokasi Dieng and phone normalization helper', async () => {
+  const { computeDynamicShippingFee } = require('../src/model/paymentModel');
+  const customerModel = require('../src/model/customerModel');
+  const { pool } = createMockDbState();
+  const model = createPaymentModel({ pool });
+
+  // Same point as UB Vokasi Dieng -> minimum Rp 2.000
+  const near = computeDynamicShippingFee({ latitude: -7.9718, longitude: 112.5963 });
+  assert.equal(near.distanceKm, 0);
+  assert.equal(near.shippingFee, 2000);
+
+  // ~3.98 km away (Alun-alun Malang approx -7.9826, 112.6308 -> ~3.98 km * 2000 = ~7969)
+  const far = computeDynamicShippingFee({ latitude: -7.9826, longitude: 112.6308 });
+  assert.ok(far.distanceKm > 3 && far.distanceKm < 5);
+  assert.ok(far.shippingFee >= 7000 && far.shippingFee <= 9000);
+
+  // Fallback Rp 10.000 when coordinates missing
+  const fallback = computeDynamicShippingFee({});
+  assert.equal(fallback.distanceKm, null);
+  assert.equal(fallback.shippingFee, 10000);
+
+  // Quote with coordinates + free_shipping voucher
+  const quoteWithCoords = await model.calculateQuote({
+    items: [{ meal_id: 'meal-1', qty: 1 }],
+    voucher_code: 'GRATISONGKIR',
+    latitude: -7.9826,
+    longitude: 112.6308,
+  });
+  assert.equal(quoteWithCoords.tax, 0);
+  assert.equal(quoteWithCoords.shipping_fee, far.shippingFee);
+  assert.equal(quoteWithCoords.discount, far.shippingFee);
+  assert.equal(quoteWithCoords.total, 45000);
+
+  // Phone normalization
+  assert.equal(customerModel.normalizePhoneNumber('+62 857-3629-2760'), '085736292760');
+  assert.equal(customerModel.normalizePhoneNumber('6285736292760'), '085736292760');
+  assert.equal(customerModel.normalizePhoneNumber('85736292760'), '085736292760');
+  assert.equal(customerModel.normalizePhoneNumber('085736292760'), '085736292760');
+});

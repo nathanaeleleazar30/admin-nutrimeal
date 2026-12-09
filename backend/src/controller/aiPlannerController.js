@@ -1,6 +1,43 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const mealModel = require('../model/mealModel');
+const { generateWithGemini } = require('../lib/geminiPlanner');
+
+function runPythonFallback(payload) {
+  return new Promise((resolve, reject) => {
+    const scriptPath = path.join(__dirname, '..', 'ai', 'ai_planner.py');
+    const pythonProcess = spawn('python', [scriptPath]);
+
+    let stdoutData = '';
+    let stderrData = '';
+
+    pythonProcess.stdin.write(JSON.stringify(payload));
+    pythonProcess.stdin.end();
+
+    pythonProcess.stdout.on('data', (data) => {
+      stdoutData += data.toString();
+    });
+
+    pythonProcess.stderr.on('data', (data) => {
+      stderrData += data.toString();
+    });
+
+    pythonProcess.on('error', (err) => {
+      reject(err);
+    });
+
+    pythonProcess.on('close', (code) => {
+      if (code !== 0 && !stdoutData) {
+        return reject(new Error(stderrData || `Python exited with code ${code}`));
+      }
+      try {
+        resolve(JSON.parse(stdoutData));
+      } catch (parseErr) {
+        reject(new Error(`Gagal menguraikan output fallback solver: ${parseErr.message}`));
+      }
+    });
+  });
+}
 
 const aiPlannerController = {
   // POST /api/ai-planner/generate
@@ -13,6 +50,8 @@ const aiPlannerController = {
         budget,
         taste_preference,
         tastePreference,
+        notes,
+        catatan,
         date,
       } = req.body;
 
@@ -20,6 +59,7 @@ const aiPlannerController = {
       const finalPax = Number(pax || 0);
       const finalBudget = Number(budget || 0);
       const finalTastePref = taste_preference || tastePreference || 'Semua';
+      const finalNotes = notes || catatan || null;
 
       if (!finalPax || finalPax <= 0) {
         return res.status(400).json({
@@ -46,7 +86,35 @@ const aiPlannerController = {
         });
       }
 
-      // 2. Siapkan payload JSON untuk Python Optimization Engine
+      // 2. Utamakan Google Gemini AI (Hybrid AI + Validator Matematis)
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const geminiResult = await generateWithGemini({
+            meals: activeMeals,
+            eventType: finalEventType,
+            pax: finalPax,
+            budget: finalBudget,
+            tastePreference: finalTastePref,
+            notes: finalNotes,
+          });
+
+          if (!geminiResult.success) {
+            return res.status(geminiResult.statusCode || 422).json({
+              success: false,
+              message: geminiResult.message,
+            });
+          }
+
+          return res.status(200).json(geminiResult);
+        } catch (geminiErr) {
+          console.warn(
+            '⚠️ [AI Planner] Gemini gagal/timeout, fallback ke solver lokal:',
+            geminiErr.message
+          );
+        }
+      }
+
+      // 3. Fallback ke Python Optimization Engine jika Gemini tidak tersedia / gagal
       const payload = {
         event_type: finalEventType,
         pax: finalPax,
@@ -56,51 +124,15 @@ const aiPlannerController = {
         meals: activeMeals,
       };
 
-      // 3. Eksekusi skrip Python
-      const scriptPath = path.join(__dirname, '..', 'ai', 'ai_planner.py');
-      const pythonProcess = spawn('python', [scriptPath]);
+      const result = await runPythonFallback(payload);
+      if (!result.success) {
+        return res.status(422).json({
+          success: false,
+          message: result.message || 'Optimasi paket tidak menemukan solusi yang layak.',
+        });
+      }
 
-      let stdoutData = '';
-      let stderrData = '';
-
-      pythonProcess.stdin.write(JSON.stringify(payload));
-      pythonProcess.stdin.end();
-
-      pythonProcess.stdout.on('data', (data) => {
-        stdoutData += data.toString();
-      });
-
-      pythonProcess.stderr.on('data', (data) => {
-        stderrData += data.toString();
-      });
-
-      pythonProcess.on('close', (code) => {
-        if (code !== 0 && !stdoutData) {
-          console.error('[AI Planner] Python process error:', stderrData);
-          return res.status(500).json({
-            success: false,
-            message: 'Gagal menjalankan Python Optimization Engine: ' + stderrData,
-          });
-        }
-
-        try {
-          const result = JSON.parse(stdoutData);
-          if (!result.success) {
-            return res.status(422).json({
-              success: false,
-              message: result.message || 'Optimasi paket tidak menemukan solusi yang layak.',
-            });
-          }
-
-          return res.status(200).json(result);
-        } catch (parseErr) {
-          console.error('[AI Planner] JSON Parse error:', parseErr, 'Raw output:', stdoutData);
-          return res.status(500).json({
-            success: false,
-            message: 'Gagal menguraikan output dari AI Planner solver: ' + stdoutData,
-          });
-        }
-      });
+      return res.status(200).json(result);
     } catch (error) {
       next(error);
     }

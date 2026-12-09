@@ -60,10 +60,14 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category') || undefined;
   const search = searchParams.get('search') || undefined;
+  const day = searchParams.get('day') || undefined;
+  const includeInactive = searchParams.get('include_inactive') ?? '1';
 
   const query = new URLSearchParams();
   if (category && category !== 'Semua') query.append('category', category);
   if (search) query.append('search', search);
+  if (day) query.append('day', day);
+  if (includeInactive) query.append('include_inactive', includeInactive);
   const queryString = query.toString();
 
   try {
