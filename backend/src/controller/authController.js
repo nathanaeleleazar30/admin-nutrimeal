@@ -393,16 +393,41 @@ const authController = {
       if (existing) {
         return res.status(409).json({
           success: false,
-          message: 'Email sudah terdaftar. Silakan login menggunakan akun Anda.',
+          message: 'Email sudah terdaftar pada akun lain.',
         });
       }
 
-      const newCustomer = await customerModel.create({
-        name: name.trim(),
-        email: cleanEmail,
-        phone: phone ? phone.trim() : '',
-        password: password,
-      });
+      const normalizedPhone = customerModel.normalizePhoneNumber(phone);
+      if (normalizedPhone) {
+        const existingPhone = await customerModel.findByPhone(normalizedPhone);
+        if (existingPhone) {
+          return res.status(409).json({
+            success: false,
+            message: 'Nomor WhatsApp sudah terdaftar pada akun lain.',
+          });
+        }
+      }
+
+      let newCustomer;
+      try {
+        newCustomer = await customerModel.create({
+          name: name.trim(),
+          email: cleanEmail,
+          phone: normalizedPhone,
+          password: password,
+        });
+      } catch (err) {
+        if (err.code === 'ER_DUP_ENTRY') {
+          const isPhoneDup = String(err.message || '').toLowerCase().includes('phone');
+          return res.status(409).json({
+            success: false,
+            message: isPhoneDup
+              ? 'Nomor WhatsApp sudah terdaftar pada akun lain.'
+              : 'Email sudah terdaftar pada akun lain.',
+          });
+        }
+        throw err;
+      }
 
       const token = signJwt({
         sub: newCustomer.id,

@@ -138,7 +138,6 @@ export interface Subscription {
   total_days: number;
   status: 'Aktif' | 'Dijeda' | 'Selesai';
   pause_reason?: string;
-  auto_renew: boolean | number;
   address: string;
 }
 

@@ -1,10 +1,23 @@
 const pool = require('../lib/db');
 
+function normalizePhoneNumber(phone) {
+  if (phone === undefined || phone === null) return '';
+  let digits = String(phone).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('62')) {
+    digits = `0${digits.slice(2)}`;
+  } else if (digits.startsWith('8')) {
+    digits = `0${digits}`;
+  }
+  return digits;
+}
+
 function formatCustomerRow(r) {
   if (!r) return null;
   const verified = Boolean(Number(r.is_verified) || (r.google_id && String(r.google_id).trim() !== ''));
   return {
     ...r,
+    phone: r.phone || '',
     is_verified: verified,
     email_verified: verified,
     total_transactions: Number(r.total_orders || 0),
@@ -14,6 +27,7 @@ function formatCustomerRow(r) {
 }
 
 const customerModel = {
+  normalizePhoneNumber,
   async getAll(search) {
     let sql = 'SELECT * FROM customers WHERE 1=1';
     const params = [];
@@ -37,8 +51,10 @@ const customerModel = {
 
   async findByEmail(email) {
     try {
-      const sql = 'SELECT * FROM customers WHERE email = ? LIMIT 1';
-      const [rows] = await pool.query(sql, [email]);
+      const clean = String(email || '').toLowerCase().trim();
+      if (!clean) return null;
+      const sql = 'SELECT * FROM customers WHERE LOWER(TRIM(email)) = ? LIMIT 1';
+      const [rows] = await pool.query(sql, [clean]);
       return formatCustomerRow(rows && rows[0]);
     } catch (err) {
       console.error('Error findByEmail:', err.message);
@@ -48,18 +64,15 @@ const customerModel = {
 
   async findByPhone(phone) {
     try {
-      const digits = String(phone || '').replace(/\D/g, '');
-      if (!digits) return null;
-      const altDigits = digits.startsWith('62')
-        ? `0${digits.slice(2)}`
-        : digits.startsWith('0')
-        ? `62${digits.slice(1)}`
-        : digits;
+      const normalized = normalizePhoneNumber(phone);
+      if (!normalized) return null;
+      const withoutZero = normalized.startsWith('0') ? normalized.slice(1) : normalized;
+      const with62 = normalized.startsWith('0') ? `62${normalized.slice(1)}` : normalized;
 
       const normalizedExpr =
-        "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
-      const sql = `SELECT * FROM customers WHERE ${normalizedExpr} IN (?, ?) LIMIT 1`;
-      const [rows] = await pool.query(sql, [digits, altDigits]);
+        "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(phone), ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+      const sql = `SELECT * FROM customers WHERE phone IS NOT NULL AND ${normalizedExpr} IN (?, ?, ?) LIMIT 1`;
+      const [rows] = await pool.query(sql, [normalized, with62, withoutZero]);
       return formatCustomerRow(rows && rows[0]);
     } catch (err) {
       console.error('Error findByPhone:', err.message);
@@ -113,15 +126,15 @@ const customerModel = {
           total_orders, total_spent, active_subscription, allergies, dietary_goals,
           target_calories, joined_date
         )
-        VALUES (?, ?, ?, 1, ?, ?, ?, '', 'Personal', NULL, 0, 0, NULL, '', '', 1800, CURDATE())
+        VALUES (?, ?, ?, 1, ?, ?, NULLIF(?, ''), '', 'Personal', NULL, 0, 0, NULL, '', '', 1800, CURDATE())
       `;
       await pool.query(insertSql, [
         id,
         name || 'Pengguna Baru',
-        email,
+        String(email || '').toLowerCase().trim(),
         googleId || null,
         avatarUrl || null,
-        phone || '',
+        normalizePhoneNumber(phone) || null,
       ]);
     } catch (err) {
       // Fallback jika database belum ada kolom google_id / avatar_url
@@ -161,15 +174,16 @@ const customerModel = {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const isVerified = data.is_verified !== undefined ? (data.is_verified ? 1 : 0) : (data.google_id ? 1 : 0);
+    const normalizedPhone = normalizePhoneNumber(data.phone);
     const params = [
       id,
       data.name,
-      data.email,
+      String(data.email || '').toLowerCase().trim(),
       isVerified,
       data.password || null,
       data.google_id || null,
       data.avatar_url || null,
-      data.phone || '',
+      normalizedPhone || null,
       data.address || '',
       data.type || 'Personal',
       data.company_name || null,
@@ -220,11 +234,15 @@ const customerModel = {
         ? (data.is_verified ? 1 : 0)
         : (existing.is_verified ? 1 : 0);
 
+    const nextPhone =
+      data.phone !== undefined
+        ? normalizePhoneNumber(data.phone) || null
+        : normalizePhoneNumber(existing.phone) || null;
     const params = [
       data.name !== undefined ? data.name : existing.name,
-      data.email !== undefined ? data.email : existing.email,
+      data.email !== undefined ? String(data.email).toLowerCase().trim() : existing.email,
       nextIsVerified,
-      data.phone !== undefined ? data.phone : existing.phone,
+      nextPhone,
       data.address !== undefined ? data.address : existing.address,
       data.avatar_url !== undefined ? data.avatar_url : (existing.avatar_url || null),
       data.password !== undefined ? data.password : existing.password,

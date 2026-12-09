@@ -100,7 +100,7 @@ const customerController = {
           if (dup && dup.id !== id) {
             return res.status(409).json({
               success: false,
-              message: 'Email sudah digunakan oleh akun lain.',
+              message: 'Email sudah terdaftar pada akun lain.',
             });
           }
           // Reset status verifikasi bila email diubah ke alamat baru
@@ -113,26 +113,26 @@ const customerController = {
 
       // Validasi & cek duplikasi nomor WhatsApp jika mengubah phone
       if (payload.phone !== undefined) {
-        const digitsOnly = String(payload.phone).replace(/\D/g, '');
-        const isValidPrefix = digitsOnly.startsWith('08') || digitsOnly.startsWith('628');
-        if (!isValidPrefix || digitsOnly.length < 10 || digitsOnly.length > 15) {
+        const normalizedPhone = customerModel.normalizePhoneNumber(payload.phone);
+        const isValidPrefix = normalizedPhone.startsWith('08');
+        if (!isValidPrefix || normalizedPhone.length < 10 || normalizedPhone.length > 15) {
           return res.status(400).json({
             success: false,
             message: 'Format nomor WhatsApp tidak valid (contoh: 081234567890 atau +6281234567890).',
           });
         }
 
-        const existingDigits = String(existing.phone || '').replace(/\D/g, '');
-        if (digitsOnly !== existingDigits) {
-          const dupPhone = await customerModel.findByPhone(digitsOnly);
+        const existingNormalized = customerModel.normalizePhoneNumber(existing.phone);
+        if (normalizedPhone !== existingNormalized) {
+          const dupPhone = await customerModel.findByPhone(normalizedPhone);
           if (dupPhone && dupPhone.id !== id) {
             return res.status(409).json({
               success: false,
-              message: 'Nomor WhatsApp sudah digunakan oleh akun lain.',
+              message: 'Nomor WhatsApp sudah terdaftar pada akun lain.',
             });
           }
         }
-        payload.phone = digitsOnly;
+        payload.phone = normalizedPhone;
       }
 
       // Validasi kata sandi jika melakukan ubah password
@@ -160,7 +160,21 @@ const customerController = {
         payload.password = await bcrypt.hash(String(payload.new_password), 10);
       }
 
-      const updated = await customerModel.update(id, payload);
+      let updated;
+      try {
+        updated = await customerModel.update(id, payload);
+      } catch (err) {
+        if (err.code === 'ER_DUP_ENTRY') {
+          const isPhoneDup = String(err.message || '').toLowerCase().includes('phone');
+          return res.status(409).json({
+            success: false,
+            message: isPhoneDup
+              ? 'Nomor WhatsApp sudah terdaftar pada akun lain.'
+              : 'Email sudah terdaftar pada akun lain.',
+          });
+        }
+        throw err;
+      }
 
       let successMessage = 'Profil berhasil disimpan!';
       const bodyKeys = Object.keys(req.body || {}).filter((k) => req.body[k] !== undefined);

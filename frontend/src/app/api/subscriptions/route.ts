@@ -14,23 +14,38 @@ export function mapBackendSubscriptionToFrontend(row: any) {
     customerId: row.customer_id || row.customerId,
     customerName: row.customer_name || row.customerName,
     customerPhone: row.customer_phone || row.customerPhone || '-',
+    packageId: row.package_id || row.packageId || undefined,
     packageName: row.package_name || row.packageName,
-    mealSlot: row.meal_slot || row.mealSlot || 'Siang',
-    deliveryTimeSlot: row.delivery_time_slot || row.deliveryTimeSlot || '11.00 – 12.00 WIB',
+    mealSlot: row.meal_slot || row.mealSlot || 'Siang & Malam',
+    deliveryTimeSlot: row.delivery_time_slot || row.deliveryTimeSlot || '12:00 - 13:00 WIB',
     startDate: row.start_date ? String(row.start_date).slice(0, 10) : '2026-10-01',
     endDate: row.end_date ? String(row.end_date).slice(0, 10) : '2026-10-31',
-    daysRemaining: Number(row.days_remaining || row.daysRemaining || 0),
-    totalDays: Number(row.total_days || row.totalDays || 30),
+    daysRemaining: Number(row.days_remaining ?? row.daysRemaining ?? 0),
+    totalDays: Number(row.total_days ?? row.totalDays ?? 30),
+    totalPortions: Number(row.total_portions ?? row.totalPortions ?? 60),
+    remainingPortions: Number(row.remaining_portions ?? row.remainingPortions ?? 0),
     status: row.status || 'Aktif',
     pauseReason: row.pause_reason || row.pauseReason || undefined,
-    autoRenew: row.auto_renew === 1 || row.auto_renew === true || row.autoRenew === true,
     address: row.address || 'Alamat belum diatur',
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const rawCustomerId = searchParams.get('customer_id') ?? searchParams.get('customerId');
+  const hasCustomerIdFilter = rawCustomerId !== null;
+  const customerId = rawCustomerId ? rawCustomerId.trim() : '';
+
+  if (hasCustomerIdFilter && !customerId) {
+    return NextResponse.json({ success: true, data: [] });
+  }
+
+  const targetUrl = hasCustomerIdFilter
+    ? `${BACKEND_SUBS_URL}?customer_id=${encodeURIComponent(customerId)}`
+    : BACKEND_SUBS_URL;
+
   try {
-    const res = await fetch(BACKEND_SUBS_URL, { cache: 'no-store' });
+    const res = await fetch(targetUrl, { cache: 'no-store' });
     if (res.ok) {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
@@ -39,7 +54,11 @@ export async function GET() {
       }
     }
   } catch (error) {
-    console.warn('⚠️ Gagal terhubung ke Express Backend untuk GET /api/subscriptions, fallback ke data-store:', error);
+    console.warn('⚠️ Gagal terhubung ke Express Backend untuk GET /api/subscriptions:', error);
+  }
+
+  if (hasCustomerIdFilter) {
+    return NextResponse.json({ success: true, data: [] });
   }
 
   try {
@@ -68,8 +87,13 @@ export async function PUT(req: Request) {
         body: JSON.stringify({ status, pause_reason: pauseReason || null }),
       });
       if (res.ok) {
+        const json = await res.json().catch(() => null);
         db.updateSubscriptionStatus(id, status, pauseReason);
-        return NextResponse.json({ success: true, message: 'Status langganan berhasil diperbarui di database backend.' });
+        return NextResponse.json({
+          success: true,
+          message: 'Status langganan berhasil diperbarui di database backend.',
+          data: json?.data ? mapBackendSubscriptionToFrontend(json.data) : undefined,
+        });
       }
     } catch (backendErr) {
       console.warn(`⚠️ Gagal PATCH subscription status ${id} ke Express:`, backendErr);

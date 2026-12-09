@@ -1,10 +1,10 @@
-﻿const pool = require('../lib/db');
+const pool = require('../lib/db');
 
 const notificationModel = {
   async getByCustomerId(customerId) {
     const sql = `
       SELECT * FROM notifications
-      WHERE customer_id = ?
+      WHERE (customer_id = ? OR customer_id IS NULL)
       ORDER BY created_at DESC
       LIMIT 100
     `;
@@ -19,7 +19,7 @@ const notificationModel = {
     const sql = `
       SELECT COUNT(*) as unread_count
       FROM notifications
-      WHERE customer_id = ? AND is_read = FALSE
+      WHERE (customer_id = ? OR customer_id IS NULL) AND is_read = FALSE
     `;
     const [rows] = await pool.query(sql, [customerId]);
     return Number(rows[0]?.unread_count || 0);
@@ -30,7 +30,7 @@ const notificationModel = {
     const params = [id];
 
     if (customerId) {
-      sql += ' AND customer_id = ?';
+      sql += ' AND (customer_id = ? OR customer_id IS NULL)';
       params.push(customerId);
     }
 
@@ -39,7 +39,7 @@ const notificationModel = {
   },
 
   async markAllAsRead(customerId) {
-    const sql = 'UPDATE notifications SET is_read = TRUE WHERE customer_id = ?';
+    const sql = 'UPDATE notifications SET is_read = TRUE WHERE (customer_id = ? OR customer_id IS NULL)';
     const [result] = await pool.query(sql, [customerId]);
     return result.affectedRows;
   },

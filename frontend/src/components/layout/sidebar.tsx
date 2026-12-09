@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Calendar,
   CalendarDays,
+  ClipboardList,
   HelpCircle,
   Ticket,
 } from 'lucide-react';
@@ -41,6 +42,11 @@ const mainMenuItems = [
     name: 'Paket Langganan',
     href: '/admin/packages',
     icon: Package,
+  },
+  {
+    name: 'Antrean Langganan',
+    href: '/admin/subscription-queue',
+    icon: ClipboardList,
   },
   {
     name: 'Kelola Pesanan',

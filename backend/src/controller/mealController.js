@@ -6,8 +6,8 @@ const mealController = {
   // GET /api/meals
   async getAll(req, res, next) {
     try {
-      const { category, search, event, spicy_level, is_vegetarian, min_stock, day } = req.query;
-      const meals = await mealModel.getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day });
+      const { category, search, event, spicy_level, is_vegetarian, min_stock, day, include_inactive } = req.query;
+      const meals = await mealModel.getAll({ category, search, event, spicy_level, is_vegetarian, min_stock, day, include_inactive });
       const enriched = meals.map((meal) => ({
         ...meal,
         availability: getMealOrderAvailability(meal),

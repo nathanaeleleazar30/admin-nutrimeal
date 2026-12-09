@@ -1,33 +1,43 @@
 const pool = require('../lib/db');
 
 async function getPackageSubscriberCounts() {
-  const counts = {};
+  const byId = {};
+  const byName = {};
   try {
     const [rows] = await pool.query(`
-      SELECT package_name, COUNT(*) AS cnt
+      SELECT package_id, package_name, COUNT(*) AS cnt
       FROM subscriptions
-      GROUP BY package_name
+      WHERE status != 'Selesai'
+      GROUP BY package_id, package_name
     `);
     for (const r of rows || []) {
-      const key = String(r.package_name || '').toLowerCase().trim();
-      if (key) {
-        counts[key] = (counts[key] || 0) + Number(r.cnt || 0);
+      const cnt = Number(r.cnt || 0);
+      if (r.package_id) {
+        const pid = String(r.package_id).trim();
+        byId[pid] = (byId[pid] || 0) + cnt;
+      } else if (r.package_name) {
+        const key = String(r.package_name || '').toLowerCase().trim();
+        byName[key] = (byName[key] || 0) + cnt;
       }
     }
   } catch (err) {
     console.warn('⚠️ [packageModel] Gagal menghitung subscriber_count:', err.message);
   }
-  return counts;
+  return { byId, byName };
 }
 
 function enrichPackagesWithPopularity(list, subscriberCounts) {
+  const { byId = {}, byName = {} } = subscriberCounts || {};
   let maxCount = 0;
   const withCounts = list.map((r) => {
     const key = String(r.name || '').toLowerCase().trim();
-    const subCount = Number(subscriberCounts[key] || 0);
+    const subCount = Number(byId[String(r.id)] || 0) + Number(byName[key] || 0);
     if (subCount > maxCount) maxCount = subCount;
     return {
       ...r,
+      total_days: Number(r.total_days || (r.type === 'Bulanan' ? 30 : r.type === 'Harian' ? 1 : 7)),
+      total_portions: Number(r.total_portions || (r.type === 'Bulanan' ? 60 : r.type === 'Harian' ? 2 : 10)),
+      meal_slot: r.meal_slot || 'Siang & Malam',
       included_meals: Array.isArray(r.included_meals)
         ? r.included_meals
         : r.included_meals
@@ -132,9 +142,12 @@ const packageModel = {
 
     try {
       const sql = `
-        INSERT INTO packages (id, name, type, description, price, portions, target_audience, sales_count, percentage, color, included_meals)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO packages (id, name, type, description, price, portions, total_days, total_portions, meal_slot, target_audience, sales_count, percentage, color, included_meals)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
+      const totalDays = Number(data.total_days || (data.type === 'Bulanan' ? 30 : data.type === 'Harian' ? 1 : 7));
+      const totalPortions = Number(data.total_portions || (data.type === 'Bulanan' ? 60 : data.type === 'Harian' ? 2 : 10));
+      const mealSlot = data.meal_slot || 'Siang & Malam';
       const params = [
         id,
         data.name,
@@ -142,6 +155,9 @@ const packageModel = {
         data.description || '',
         Number(data.price),
         data.portions,
+        totalDays,
+        totalPortions,
+        mealSlot,
         data.target_audience || 'Personal',
         Number(data.sales_count || 0),
         Number(data.percentage || 0),
@@ -182,7 +198,7 @@ const packageModel = {
     try {
       const sql = `
         UPDATE packages
-        SET name = ?, type = ?, description = ?, price = ?, portions = ?, target_audience = ?, sales_count = ?, percentage = ?, color = ?, included_meals = ?
+        SET name = ?, type = ?, description = ?, price = ?, portions = ?, total_days = ?, total_portions = ?, meal_slot = ?, target_audience = ?, sales_count = ?, percentage = ?, color = ?, included_meals = ?
         WHERE id = ?
       `;
       const params = [
@@ -191,6 +207,9 @@ const packageModel = {
         data.description !== undefined ? data.description : existing.description,
         data.price !== undefined ? Number(data.price) : existing.price,
         data.portions !== undefined ? data.portions : existing.portions,
+        data.total_days !== undefined ? Number(data.total_days) : existing.total_days,
+        data.total_portions !== undefined ? Number(data.total_portions) : existing.total_portions,
+        data.meal_slot !== undefined ? data.meal_slot : existing.meal_slot,
         data.target_audience !== undefined ? data.target_audience : existing.target_audience,
         data.sales_count !== undefined ? Number(data.sales_count) : existing.sales_count,
         data.percentage !== undefined ? Number(data.percentage) : existing.percentage,
