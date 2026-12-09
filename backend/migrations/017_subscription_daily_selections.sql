@@ -1,12 +1,11 @@
 -- Migration 017: Subscription Daily Meal Selections & Package/Subscription Quota Columns
 
--- 1. Kolom tambahan pada tabel packages
-ALTER TABLE `packages`
-  ADD COLUMN `total_days` INT NOT NULL DEFAULT 7 AFTER `portions`,
-  ADD COLUMN `total_portions` INT NOT NULL DEFAULT 10 AFTER `total_days`,
-  ADD COLUMN `meal_slot` ENUM('Siang & Malam', 'Makan Siang', 'Makan Malam', 'Full Day (3x)') NOT NULL DEFAULT 'Siang & Malam' AFTER `total_portions`,
-  ADD COLUMN `subscriber_count` INT NOT NULL DEFAULT 0 AFTER `sales_count`,
-  ADD COLUMN `is_popular` TINYINT(1) NOT NULL DEFAULT 0 AFTER `subscriber_count`;
+-- 1. Kolom tambahan pada tabel packages (dipisah per statement agar kompatibel dengan TiDB Cloud)
+ALTER TABLE `packages` ADD COLUMN `total_days` INT NOT NULL DEFAULT 7 AFTER `portions`;
+ALTER TABLE `packages` ADD COLUMN `total_portions` INT NOT NULL DEFAULT 10 AFTER `total_days`;
+ALTER TABLE `packages` ADD COLUMN `meal_slot` ENUM('Siang & Malam', 'Makan Siang', 'Makan Malam', 'Full Day (3x)') NOT NULL DEFAULT 'Siang & Malam' AFTER `total_portions`;
+ALTER TABLE `packages` ADD COLUMN `subscriber_count` INT NOT NULL DEFAULT 0 AFTER `sales_count`;
+ALTER TABLE `packages` ADD COLUMN `is_popular` TINYINT(1) NOT NULL DEFAULT 0 AFTER `subscriber_count`;
 
 -- Backfill nilai default yang masuk akal untuk paket yang sudah ada
 UPDATE `packages`
@@ -32,11 +31,10 @@ SET
     ELSE 'Siang & Malam'
   END;
 
--- 2. Kolom tambahan pada tabel subscriptions
-ALTER TABLE `subscriptions`
-  ADD COLUMN `package_id` VARCHAR(50) NULL AFTER `customer_phone`,
-  ADD COLUMN `total_portions` INT NOT NULL DEFAULT 10 AFTER `total_days`,
-  ADD COLUMN `remaining_portions` INT NOT NULL DEFAULT 10 AFTER `total_portions`;
+-- 2. Kolom tambahan pada tabel subscriptions (dipisah per statement agar kompatibel dengan TiDB Cloud)
+ALTER TABLE `subscriptions` ADD COLUMN `package_id` VARCHAR(50) NULL AFTER `customer_phone`;
+ALTER TABLE `subscriptions` ADD COLUMN `total_portions` INT NOT NULL DEFAULT 10 AFTER `total_days`;
+ALTER TABLE `subscriptions` ADD COLUMN `remaining_portions` INT NOT NULL DEFAULT 10 AFTER `total_portions`;
 
 UPDATE `subscriptions`
 SET
