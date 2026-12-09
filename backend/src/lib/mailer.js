@@ -11,9 +11,39 @@ async function sendMailWithFallback({ to, subject, text, html, devLabel, otp }) 
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   const from = process.env.SMTP_FROM || user || 'no-reply@nutrimeal.id';
+  const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+  const brevoSenderEmail = (process.env.BREVO_SENDER_EMAIL || process.env.SMTP_FROM || user || '').trim();
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
 
-  // Opsi 1 (Tercepat di Cloud/Render): HTTP API Resend (port 443, tidak pernah diblokir firewall)
+  // Opsi 1 (Gratis Tanpa Domain & Anti-Blokir Render): Brevo HTTP API (port 443)
+  if (brevoApiKey) {
+    if (!brevoSenderEmail) {
+      throw new Error('BREVO_SENDER_EMAIL belum diisi di environment variables.');
+    }
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoApiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'NutriMeal Catering', email: brevoSenderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Gagal kirim email via Brevo (${res.status}): ${errBody}`);
+    }
+    return { sent: true, mode: 'brevo' };
+  }
+
+  // Opsi 2 (HTTPS API dengan Domain Sendiri): Resend HTTP API (port 443)
   if (resendApiKey) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
