@@ -1,24 +1,22 @@
 import { NextResponse } from 'next/server';
 
+const BACKEND_URL = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000')
+  .replace(/\/api\/?$/, '')
+  .replace(/\/$/, '');
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email } = body;
-
-    if (!email || !email.includes('@')) {
-      return NextResponse.json(
-        { success: false, message: 'Format email tidak valid.' },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: `Tautan instruksi reset kata sandi telah dikirim ke email ${email}. Silakan cek kotak masuk Anda.`,
+    const res = await fetch(`${BACKEND_URL}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
+    const data = await res.json().catch(() => ({}));
+    return NextResponse.json(data, { status: res.status });
   } catch {
     return NextResponse.json(
-      { success: false, message: 'Gagal memproses permintaan reset kata sandi.' },
+      { success: false, message: 'Gagal terhubung ke server backend untuk mengirim OTP.' },
       { status: 500 }
     );
   }

@@ -20,6 +20,11 @@ export default function AdminLoginPage() {
   // Forgot Password State
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotStep, setForgotStep] = useState<'email' | 'otp' | 'done'>('email');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -113,6 +118,8 @@ export default function AdminLoginPage() {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setForgotError('');
+    setForgotLoading(true);
     try {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
@@ -121,12 +128,44 @@ export default function AdminLoginPage() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setForgotSuccess(data.message);
+        setForgotStep('otp');
+        setForgotSuccess(data.message || 'Kode OTP telah dikirim ke email Anda.');
       } else {
-        setForgotSuccess('Tautan reset password berhasil dikirim jika email terdaftar.');
+        setForgotError(data.message || 'Gagal mengirim OTP reset kata sandi.');
       }
     } catch {
-      setForgotSuccess('Tautan reset password berhasil dikirim jika email terdaftar.');
+      setForgotError('Gagal terhubung ke server backend.');
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPasswordWithOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotLoading(true);
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: forgotEmail,
+          otp: forgotOtp,
+          new_password: forgotNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setForgotStep('done');
+        setForgotSuccess(data.message || 'Kata sandi berhasil diperbarui!');
+        setEmail(forgotEmail);
+      } else {
+        setForgotError(data.message || 'Kode OTP salah atau kata sandi tidak valid.');
+      }
+    } catch {
+      setForgotError('Gagal terhubung ke server backend.');
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -275,16 +314,59 @@ export default function AdminLoginPage() {
       {isForgotModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="font-bold text-slate-900 text-sm">Reset Kata Sandi</h3>
+            <h3 className="font-bold text-slate-900 text-sm">Reset Kata Sandi (OTP Email)</h3>
             <p className="text-xs text-slate-500 mt-1">
-              Masukkan email terdaftar Anda untuk menerima link reset kata sandi.
+              {forgotStep === 'email'
+                ? 'Masukkan email admin terdaftar Anda untuk menerima kode OTP.'
+                : forgotStep === 'otp'
+                ? 'Masukkan kode OTP 4 digit dari email Anda dan kata sandi baru.'
+                : 'Kata sandi Anda telah diperbarui. Silakan masuk kembali.'}
             </p>
 
-            {forgotSuccess ? (
+            {forgotError && (
+              <div className="mt-3 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{forgotError}</span>
+              </div>
+            )}
+
+            {forgotStep === 'done' ? (
               <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>{forgotSuccess}</span>
               </div>
+            ) : forgotStep === 'otp' ? (
+              <form onSubmit={handleResetPasswordWithOtp} className="mt-4 space-y-3">
+                {forgotSuccess && (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800">
+                    {forgotSuccess}
+                  </div>
+                )}
+                <input
+                  type="text"
+                  required
+                  placeholder="Kode OTP 4 digit"
+                  value={forgotOtp}
+                  onChange={(e) => setForgotOtp(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder="Kata sandi baru (minimal 8 karakter)"
+                  value={forgotNewPassword}
+                  onChange={(e) => setForgotNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="w-full py-2 bg-emerald-800 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                >
+                  {forgotLoading ? 'Memproses...' : 'Simpan Kata Sandi Baru'}
+                </button>
+              </form>
             ) : (
               <form onSubmit={handleForgotPassword} className="mt-4 space-y-3">
                 <input
@@ -297,9 +379,10 @@ export default function AdminLoginPage() {
                 />
                 <button
                   type="submit"
-                  className="w-full py-2 bg-emerald-800 text-white rounded-lg text-xs font-semibold"
+                  disabled={forgotLoading}
+                  className="w-full py-2 bg-emerald-800 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
-                  Kirim Link Reset
+                  {forgotLoading ? 'Mengirim OTP...' : 'Kirim Kode OTP'}
                 </button>
               </form>
             )}
@@ -307,7 +390,14 @@ export default function AdminLoginPage() {
             <div className="mt-4 pt-3 border-t border-slate-100 text-right">
               <button
                 type="button"
-                onClick={() => setIsForgotModalOpen(false)}
+                onClick={() => {
+                  setIsForgotModalOpen(false);
+                  setForgotStep('email');
+                  setForgotOtp('');
+                  setForgotNewPassword('');
+                  setForgotError('');
+                  setForgotSuccess('');
+                }}
                 className="text-xs font-semibold text-slate-500 hover:text-slate-800"
               >
                 Tutup

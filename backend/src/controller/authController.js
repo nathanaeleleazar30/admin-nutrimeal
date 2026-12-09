@@ -634,7 +634,9 @@ const authController = {
       }
 
       const customer = await customerModel.findByEmail(cleanEmail);
-      if (!customer) {
+      const admin = customer ? null : await adminModel.findByEmail(cleanEmail);
+      const account = customer || admin;
+      if (!account) {
         return res.status(404).json({
           success: false,
           message: 'Email tidak terdaftar.',
@@ -643,7 +645,7 @@ const authController = {
 
       const otpCode = String(crypto.randomInt(1000, 10000));
       await emailVerificationModel.createOtp({
-        customerId: customer.id,
+        customerId: customer ? customer.id : null,
         email: cleanEmail,
         otpCode,
         purpose: 'password_reset',
@@ -653,7 +655,7 @@ const authController = {
       await sendPasswordResetOtp({
         to: cleanEmail,
         otp: otpCode,
-        name: customer.name || 'Pelanggan NutriMeal',
+        name: account.name || 'Pengguna NutriMeal',
       });
 
       return res.status(200).json({
@@ -724,7 +726,8 @@ const authController = {
       }
 
       const customer = await customerModel.findByEmail(cleanEmail);
-      if (!customer) {
+      const admin = await adminModel.findByEmail(cleanEmail);
+      if (!customer && !admin) {
         return res.status(404).json({
           success: false,
           message: 'Email tidak terdaftar.',
@@ -746,7 +749,12 @@ const authController = {
       }
 
       const hashedPassword = await bcrypt.hash(newPassword, 10);
-      await customerModel.update(customer.id, { password: hashedPassword });
+      if (customer) {
+        await customerModel.update(customer.id, { password: hashedPassword });
+      }
+      if (admin) {
+        await adminModel.updatePassword(admin.id, hashedPassword);
+      }
       await emailVerificationModel.consumeOtpById(record.id);
 
       return res.status(200).json({
