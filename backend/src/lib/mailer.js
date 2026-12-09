@@ -11,13 +11,42 @@ async function sendMailWithFallback({ to, subject, text, html, devLabel, otp }) 
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   const from = process.env.SMTP_FROM || user || 'no-reply@nutrimeal.id';
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
 
+  // Opsi 1 (Tercepat di Cloud/Render): HTTP API Resend (port 443, tidak pernah diblokir firewall)
+  if (resendApiKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `NutriMeal Catering <${process.env.RESEND_FROM || 'onboarding@resend.dev'}>`,
+        to: [to],
+        subject,
+        text,
+        html,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Gagal kirim email via Resend (${res.status}): ${errBody}`);
+    }
+    return { sent: true, mode: 'resend' };
+  }
+
+  // Opsi 2: SMTP (Nodemailer) dengan timeout agar tidak hang lama di Render
   if (nodemailer && host && user && pass) {
     const transporter = nodemailer.createTransport({
       host,
       port,
       secure: port === 465,
       auth: { user, pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     });
 
     await transporter.sendMail({
