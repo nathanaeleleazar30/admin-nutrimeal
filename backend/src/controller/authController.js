@@ -16,12 +16,29 @@ if (process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID) {
   googleOAuthClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_WEB_CLIENT_ID);
 }
 
-async function verifyPassword(plain, stored) {
-  if (!plain || !stored) return false;
-  if (stored.startsWith('$2a$') || stored.startsWith('$2b$') || stored.startsWith('$2y$')) {
-    return bcrypt.compare(String(plain), stored);
+function isBcryptHash(value) {
+  return (
+    typeof value === 'string' &&
+    (value.startsWith('$2a$') || value.startsWith('$2b$') || value.startsWith('$2y$'))
+  );
+}
+
+async function verifyAndUpgradePassword(plainPassword, storedPassword, onUpgradeHash) {
+  if (!plainPassword || !storedPassword) return false;
+  if (isBcryptHash(storedPassword)) {
+    return bcrypt.compare(String(plainPassword), storedPassword);
   }
-  return String(plain) === String(stored);
+  // Kompatibilitas akun lama (plaintext): cocokkan sekali, lalu upgrade ke bcrypt
+  if (String(storedPassword) !== String(plainPassword)) {
+    return false;
+  }
+  if (typeof onUpgradeHash === 'function') {
+    try {
+      const upgraded = await bcrypt.hash(String(plainPassword), 10);
+      await onUpgradeHash(upgraded);
+    } catch (_) {}
+  }
+  return true;
 }
 
 const authController = {
@@ -42,8 +59,13 @@ const authController = {
       // 1. Coba cari di akun Admin
       const admin = await adminModel.findByEmail(cleanEmail);
       if (admin) {
-        // Verifikasi password admin
-        if (admin.password !== password) {
+        // Verifikasi password admin (mendukung bcrypt & migrasi otomatis akun lama)
+        const isValidAdminPassword = await verifyAndUpgradePassword(
+          password,
+          admin.password,
+          (hashed) => adminModel.updatePassword(admin.id, hashed)
+        );
+        if (!isValidAdminPassword) {
           return res.status(401).json({
             success: false,
             message: 'Email atau password salah.',
@@ -72,8 +94,12 @@ const authController = {
       // 2. Jika bukan admin, cek di akun Customer (Mobile App)
       const customer = await customerModel.findByEmail(cleanEmail);
       if (customer) {
-        // Verifikasi password customer (mendukung hash bcrypt maupun password teks lama)
-        const passwordMatch = await verifyPassword(password, customer.password);
+        // Verifikasi password customer (mendukung bcrypt & migrasi otomatis akun lama)
+        const passwordMatch = await verifyAndUpgradePassword(
+          password,
+          customer.password,
+          (hashed) => customerModel.update(customer.id, { password: hashed })
+        );
         if (!passwordMatch) {
           return res.status(401).json({
             success: false,
@@ -354,10 +380,11 @@ const authController = {
         });
       }
 
+      const hashedPassword = await bcrypt.hash(String(password), 10);
       const newAdmin = await adminModel.create({
         name: name.trim(),
         email: email.toLowerCase().trim(),
-        password,
+        password: hashedPassword,
         role: role || 'admin',
       });
 
@@ -408,13 +435,14 @@ const authController = {
         }
       }
 
+      const hashedPassword = await bcrypt.hash(String(password), 10);
       let newCustomer;
       try {
         newCustomer = await customerModel.create({
           name: name.trim(),
           email: cleanEmail,
           phone: normalizedPhone,
-          password: password,
+          password: hashedPassword,
         });
       } catch (err) {
         if (err.code === 'ER_DUP_ENTRY') {
