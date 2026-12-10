@@ -91,19 +91,43 @@ export function DashboardView() {
       <QuickActions />
 
       {/* 4. Middle Section: Sales Distribution Chart & Donut/Batches */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column (8 cols): Performa Penjualan & Distribusi Porsi */}
-        <div className="lg:col-span-8 h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left Column (8 cols): Performa Penjualan & Jadwal Pengiriman */}
+        <div className="lg:col-span-8 flex flex-col gap-5">
           <SalesDistributionChart />
+          <div className="flex-1 flex flex-col [&>*]:flex-1">
+            <DeliveryBatches batches={analyticsData?.deliveryBatches} />
+          </div>
         </div>
 
-        {/* Right Column (4 cols): Menu Terlaris & Jadwal Kirim */}
-        <div className="lg:col-span-4 space-y-4">
-          <DonutPackageSales 
-            totalPortions={analyticsData?.packageDonut?.totalSoldPortions}
-            categories={analyticsData?.packageDonut?.categories}
+        {/* Right Column (4 cols): Penjualan Menu Biasa vs Paket Langganan */}
+        <div className="lg:col-span-4 flex flex-col gap-5">
+          <DonutPackageSales
+            title="Penjualan Menu Biasa"
+            subtitle={
+              analyticsData?.regularMenuSales
+                ? `Rp ${Number(analyticsData.regularMenuSales.totalRevenue || 0).toLocaleString('id-ID')}`
+                : 'Real-time'
+            }
+            totalPortions={analyticsData?.regularMenuSales?.totalPortions ?? 0}
+            categories={analyticsData?.regularMenuSales?.categories}
+            centerLabel="PORSI LAKU"
+            emptyText="Belum ada penjualan menu biasa Lunas."
           />
-          <DeliveryBatches batches={analyticsData?.deliveryBatches} />
+          <div className="flex-1 flex flex-col [&>*]:flex-1">
+            <DonutPackageSales
+              title="Penjualan Paket Langganan"
+              subtitle={
+                analyticsData?.subscriptionSales
+                  ? `Rp ${Number(analyticsData.subscriptionSales.totalRevenue || 0).toLocaleString('id-ID')}`
+                  : 'Real-time'
+              }
+              totalPortions={analyticsData?.subscriptionSales?.totalOrders ?? 0}
+              categories={analyticsData?.subscriptionSales?.categories}
+              centerLabel="PAKET TERJUAL"
+              emptyText="Belum ada penjualan paket langganan Lunas."
+            />
+          </div>
         </div>
       </div>
 

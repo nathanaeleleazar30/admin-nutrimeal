@@ -30,7 +30,10 @@ const chatController = {
 
       res.status(200).json({
         success: true,
-        data: conversation,
+        data: {
+          ...conversation,
+          admin_online: chatModel.isAdminOnline(),
+        },
       });
     } catch (error) {
       next(error);
@@ -94,6 +97,33 @@ const chatController = {
       res.status(200).json({
         success: true,
         message: 'Percakapan berhasil ditandai telah dibaca',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/chat/admin-presence
+  async pingAdminPresence(req, res, next) {
+    try {
+      const status = chatModel.pingAdminPresence();
+      res.status(200).json({
+        success: true,
+        data: status,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // GET /api/chat/admin-presence
+  async getAdminPresence(req, res, next) {
+    try {
+      res.status(200).json({
+        success: true,
+        data: {
+          admin_online: chatModel.isAdminOnline(),
+        },
       });
     } catch (error) {
       next(error);

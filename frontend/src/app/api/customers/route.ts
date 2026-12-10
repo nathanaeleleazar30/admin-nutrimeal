@@ -34,12 +34,32 @@ export function mapBackendCustomerToFrontend(row: any) {
     }
   }
 
+  const addresses = Array.isArray(row.addresses)
+    ? row.addresses.map((a: any) => ({
+        id: String(a.id),
+        label: a.label || 'Alamat Tersimpan',
+        recipientName: a.recipient_name || a.recipientName || undefined,
+        phone: a.phone || undefined,
+        address: a.address || '',
+        detail: a.detail || undefined,
+        latitude: a.latitude !== null && a.latitude !== undefined ? Number(a.latitude) : null,
+        longitude: a.longitude !== null && a.longitude !== undefined ? Number(a.longitude) : null,
+        isDefault: Boolean(a.is_default ?? a.isDefault),
+        distanceKm: a.distance_km !== null && a.distance_km !== undefined ? Number(a.distance_km) : null,
+        estimatedShippingFee:
+          a.estimated_shipping_fee !== null && a.estimated_shipping_fee !== undefined
+            ? Number(a.estimated_shipping_fee)
+            : null,
+      }))
+    : [];
+
   return {
     id: String(row.id),
     name: row.name || 'Pelanggan',
     email: row.email || '-',
     phone: row.phone || '-',
     address: row.address || 'Belum diisi',
+    addresses,
     type: row.type || 'Personal',
     companyName: row.company_name || row.companyName || undefined,
     totalOrders: Number(row.total_orders || row.totalOrders || 0),

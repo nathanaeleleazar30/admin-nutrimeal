@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -221,7 +221,7 @@ export default function AdminNotificationsPage() {
 
       {/* Footer Summary */}
       <div className="text-center text-xs text-slate-400 pb-2">
-        Menampilkan <span className="font-semibold text-slate-600">{filtered.length}</span> notifikasi â€¢{' '}
+        Menampilkan <span className="font-semibold text-slate-600">{filtered.length}</span> notifikasi &bull;{' '}
         <span className="font-semibold text-emerald-700">{unreadCount} belum dibaca</span>
       </div>
     </AdminLayout>

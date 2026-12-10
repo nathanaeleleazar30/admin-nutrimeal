@@ -230,6 +230,70 @@ const customerController = {
     }
   },
 
+  // GET /api/customers/:id/addresses
+  async getAddresses(req, res, next) {
+    try {
+      const { id } = req.params;
+      const addresses = await customerModel.getAddresses(id);
+      res.status(200).json({
+        success: true,
+        data: addresses,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // POST /api/customers/:id/addresses
+  async saveAddress(req, res, next) {
+    try {
+      const { id } = req.params;
+      const existing = await customerModel.getById(id);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: 'Akun pelanggan tidak ditemukan.',
+        });
+      }
+      if (!req.body?.address || !String(req.body.address).trim()) {
+        return res.status(400).json({
+          success: false,
+          message: 'Alamat pengiriman wajib diisi.',
+        });
+      }
+      const addresses = await customerModel.saveAddress(id, req.body);
+      res.status(200).json({
+        success: true,
+        message: 'Alamat pengiriman berhasil disimpan!',
+        data: addresses,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  // DELETE /api/customers/:id/addresses/:addressId
+  async deleteAddress(req, res, next) {
+    try {
+      const { id, addressId } = req.params;
+      const deleted = await customerModel.deleteAddress(id, addressId);
+      if (!deleted) {
+        return res.status(404).json({
+          success: false,
+          message: 'Alamat tidak ditemukan.',
+        });
+      }
+      const addresses = await customerModel.getAddresses(id);
+      res.status(200).json({
+        success: true,
+        message: 'Alamat pengiriman berhasil dihapus.',
+        data: addresses,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // DELETE /api/customers/:id
   async delete(req, res, next) {
     try {

@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter, usePathname } from 'next/navigation';
+import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
-  Search,
   Calendar,
   Bell,
   Package,
@@ -38,13 +38,38 @@ function formatRelativeTime(isoStr: string): string {
 
 export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
   const router = useRouter();
-  const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [searchValue, setSearchValue] = useState('');
   const [todayLabel, setTodayLabel] = useState('');
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [adminProfile, setAdminProfile] = useState<{
+    name: string;
+    email: string;
+    role: string;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.success && json.data) {
+          setAdminProfile(json.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLogout = async () => {
+    setShowProfileMenu(false);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Abaikan error network
+    }
+    router.replace('/admin/login');
+    router.refresh();
+  };
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -108,9 +133,9 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
   }, []);
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
-      {/* Left: Mobile Toggle & Search Bar */}
-      <div className="flex items-center gap-3 flex-1 max-w-xl">
+    <header className="h-[72px] bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+      {/* Left: Mobile Toggle & NutriMeal Brand Logo */}
+      <div className="flex items-center gap-3.5">
         {onMenuToggle && (
           <button
             onClick={onMenuToggle}
@@ -120,31 +145,29 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
             <Menu className="w-5 h-5" />
           </button>
         )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const q = searchValue.trim();
-            const targetBase = pathname === '/admin/customers' ? '/admin/customers' : '/admin/orders';
-            router.push(q ? `${targetBase}?q=${encodeURIComponent(q)}` : targetBase);
-          }}
-          className="relative w-full"
-        >
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Cari pesanan katering, nama pelanggan, menu..."
-            value={searchValue}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSearchValue(val);
-              const q = val.trim();
-              const targetBase = pathname === '/admin/customers' ? '/admin/customers' : '/admin/orders';
-              router.replace(q ? `${targetBase}?q=${encodeURIComponent(q)}` : targetBase);
-            }}
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-full text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-          />
-        </form>
+        <Link href="/" className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl overflow-hidden border border-slate-200/80 shadow-xs shrink-0 bg-white flex items-center justify-center">
+            <Image
+              src="/logo.png"
+              alt="NutriMeal Admin Logo"
+              width={44}
+              height={44}
+              className="w-full h-full object-cover"
+              priority
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="font-black text-2xl text-slate-900 tracking-tight">Nutri</span>
+            <span className="font-black text-2xl text-emerald-400 bg-slate-950 px-2.5 py-0.5 rounded-lg tracking-tight leading-tight">
+              Meal
+            </span>
+          </div>
+        </Link>
+        <div className="hidden lg:flex items-center gap-3 pl-3 ml-1 border-l border-slate-200 h-8">
+          <span className="text-xs font-semibold text-slate-500 tracking-wide">
+            Portal Manajemen Katering Sehat &amp; Langganan
+          </span>
+        </div>
       </div>
 
       {/* Right: Date Chip, Notification, User Profile */}
@@ -251,35 +274,43 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
             className="flex items-center gap-3 pl-2 pr-1 py-1 rounded-lg hover:bg-slate-100 transition-colors"
           >
             <div className="w-8 h-8 rounded-full bg-emerald-800 border border-emerald-900 flex items-center justify-center text-xs font-bold text-white overflow-hidden shadow-xs">
-              <span className="select-none">NA</span>
+              <span className="select-none">
+                {(adminProfile?.name || 'AD').slice(0, 2).toUpperCase()}
+              </span>
             </div>
             <div className="text-left hidden sm:block">
-              <p className="text-xs font-bold text-slate-800 leading-tight">Nathanael</p>
-              <p className="text-[10px] text-emerald-700 font-semibold">Superadmin NutriMeal</p>
+              <p className="text-xs font-bold text-slate-800 leading-tight">
+                {adminProfile?.name || 'Admin'}
+              </p>
+              <p className="text-[10px] text-emerald-700 font-semibold">
+                {adminProfile?.role === 'superadmin' ? 'Superadmin NutriMeal' : 'Admin NutriMeal'}
+              </p>
             </div>
           </button>
 
           {showProfileMenu && (
             <div className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 text-xs z-50">
               <div className="px-3 py-2 border-b border-slate-100">
-                <p className="font-bold text-slate-800">Nathanael</p>
-                <p className="text-[10px] text-slate-500">nathanael@nutrimeal.id</p>
+                <p className="font-bold text-slate-800">{adminProfile?.name || 'Admin'}</p>
+                <p className="text-[10px] text-slate-500">{adminProfile?.email || '-'}</p>
                 <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
                   DATABASE CONNECTED
                 </span>
               </div>
               <Link
                 href="/admin/settings"
+                onClick={() => setShowProfileMenu(false)}
                 className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-700 block transition-colors"
               >
                 Pengaturan Katering
               </Link>
-              <Link
-                href="/admin/login"
+              <button
+                type="button"
+                onClick={handleLogout}
                 className="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-600 block transition-colors"
               >
                 Keluar (Logout)
-              </Link>
+              </button>
             </div>
           )}
         </div>

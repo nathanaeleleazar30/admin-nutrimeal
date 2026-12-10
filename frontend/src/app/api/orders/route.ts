@@ -22,7 +22,7 @@ export function mapBackendOrderToFrontend(row: any) {
     menuName: row.menu_name || row.menuName || row.package_name || row.packageName || 'Menu Sehat',
     menuDetail: row.menu_detail || row.menuDetail || row.package_detail || row.packageDetail || '',
     portionsCount: Number(row.portions_count || row.portionsCount || 1),
-    deliverySchedule: row.delivery_schedule || row.deliverySchedule || 'Siang (11:30 WIB)',
+    deliverySchedule: row.delivery_schedule || row.deliverySchedule || '12:00 - 13:00 WIB',
     deliveryBatch: row.delivery_batch || row.deliveryBatch || 'Pagi/Siang',
     day: row.day || 'Senin',
     status: row.status || 'Menunggu Pembayaran',
@@ -94,12 +94,13 @@ export async function POST(request: Request) {
     try {
       const cookieStore = await cookies();
       const adminToken = cookieStore.get('admin_token')?.value;
-      const requestedPaymentStatus = body.paymentStatus || 'Menunggu Pembayaran';
-      const defaultStatus = ['Lunas', 'COD'].includes(requestedPaymentStatus)
-        ? 'Diterima'
-        : 'Menunggu Pembayaran';
+      const requestedPaymentStatus =
+        body.paymentStatus === 'Lunas' ? 'Lunas' : 'Menunggu Pembayaran';
+      const defaultStatus =
+        requestedPaymentStatus === 'Lunas' ? 'Diterima' : 'Menunggu Pembayaran';
 
       const backendPayload = {
+        customer_id: body.customerId || undefined,
         customer_name: body.customerName,
         customer_phone: body.customerPhone || '-',
         customer_address: body.customerAddress || '-',
@@ -110,12 +111,12 @@ export async function POST(request: Request) {
         menu_name: body.menuName || body.packageName,
         menu_detail: body.menuDetail || body.packageDetail,
         portions_count: Number(body.portionsCount) || 1,
-        delivery_schedule: body.deliverySchedule || 'Siang (11:30 WIB)',
+        delivery_schedule: body.deliverySchedule || '12:00 - 13:00 WIB',
         delivery_batch: body.deliveryBatch || 'Pagi/Siang',
         day: body.day || 'Senin',
         status: body.status || defaultStatus,
         total_price: Number(body.totalPrice),
-        payment_method: body.paymentMethod || 'QRIS',
+        payment_method: 'QRIS',
         payment_status: requestedPaymentStatus,
         courier_name: body.courierName || null,
         courier_notes: body.courierNotes || null,
@@ -176,7 +177,8 @@ export async function POST(request: Request) {
       console.warn('⚠️ Gagal POST order ke Express Backend, fallback ke data-store:', backendErr);
     }
 
-    const fallbackPayStatus = body.paymentStatus || 'Menunggu Pembayaran';
+    const fallbackPayStatus =
+      body.paymentStatus === 'Lunas' ? 'Lunas' : 'Menunggu Pembayaran';
     const order = db.createOrder({
       customerName: body.customerName,
       customerPhone: body.customerPhone || '-',
@@ -184,11 +186,11 @@ export async function POST(request: Request) {
       customerType: body.customerType || 'Personal',
       packageName: body.packageName,
       packageDetail: body.packageDetail || '1 Paket Katering',
-      deliverySchedule: body.deliverySchedule || 'Siang (11:30 WIB)',
+      deliverySchedule: body.deliverySchedule || '12:00 - 13:00 WIB',
       deliveryBatch: body.deliveryBatch || 'Pagi/Siang',
       status:
         body.status ||
-        (['Lunas', 'COD'].includes(fallbackPayStatus) ? 'Diterima' : 'Menunggu Pembayaran'),
+        (fallbackPayStatus === 'Lunas' ? 'Diterima' : 'Menunggu Pembayaran'),
       totalPrice: Number(body.totalPrice),
       notes: body.notes,
       day: body.day || 'Senin',
@@ -196,7 +198,7 @@ export async function POST(request: Request) {
       menuName: body.menuName || body.packageName,
       menuDetail: body.menuDetail || body.packageDetail,
       portionsCount: Number(body.portionsCount) || 1,
-      paymentMethod: body.paymentMethod || 'QRIS',
+      paymentMethod: 'QRIS',
       paymentStatus: fallbackPayStatus,
       courierName: body.courierName || 'Kurir NutriMeal',
       courierNotes: body.courierNotes || '',

@@ -56,13 +56,28 @@ export async function POST(request: Request) {
       data: backendData.data,
     });
 
-    // Set cookie session admin
+    // Set cookie session admin & profil aktif
     response.cookies.set('admin_token', backendData.data.token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: 60 * 60 * 24 * 7, // 7 hari
     });
+    response.cookies.set(
+      'admin_profile',
+      JSON.stringify({
+        id: backendData.data.id,
+        name: backendData.data.name,
+        email: backendData.data.email,
+        role: backendData.data.role || 'admin',
+      }),
+      {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      }
+    );
 
     return response;
   } catch {

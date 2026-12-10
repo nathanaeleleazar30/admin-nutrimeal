@@ -2,20 +2,38 @@
 
 import React, { useState } from 'react';
 
-interface WeeklySalesItem {
+export interface SalesChartItem {
   day: string;
+  shortLabel?: string;
+  dateLabel?: string;
+  isToday?: boolean;
   diet: number;
   kantor: number;
   family: number;
   event: number;
+  regularPortions?: number;
+  subscriptionPortions?: number;
+  revenue?: number;
   total: number;
 }
 
-export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
-  const [activeTab, setActiveTab] = useState<'Mingguan' | 'Bulanan' | 'Kuartal'>('Mingguan');
-  const [hoveredDay, setHoveredDay] = useState<WeeklySalesItem | null>(null);
+export interface SalesByPeriod {
+  Mingguan: SalesChartItem[];
+  Bulanan: SalesChartItem[];
+  Kuartal: SalesChartItem[];
+}
 
-  const chartData: WeeklySalesItem[] = data || [
+export function WeeklySalesChart({
+  data,
+  salesByPeriod,
+}: {
+  data?: SalesChartItem[];
+  salesByPeriod?: SalesByPeriod;
+}) {
+  const [activeTab, setActiveTab] = useState<'Mingguan' | 'Bulanan' | 'Kuartal'>('Mingguan');
+  const [hoveredDay, setHoveredDay] = useState<SalesChartItem | null>(null);
+
+  const fallbackWeekly: SalesChartItem[] = data || [
     { day: 'Sen', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
     { day: 'Sel', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
     { day: 'Rab', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
@@ -25,7 +43,16 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
     { day: 'Min', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
   ];
 
+  const chartData: SalesChartItem[] =
+    (salesByPeriod && salesByPeriod[activeTab]) || fallbackWeekly;
+
   const maxTotal = Math.max(1, ...chartData.map((d) => d.total));
+
+  const titleByTab: Record<'Mingguan' | 'Bulanan' | 'Kuartal', string> = {
+    Mingguan: 'Laporan Ringkasan Penjualan Mingguan',
+    Bulanan: 'Laporan Ringkasan Penjualan Bulanan',
+    Kuartal: 'Laporan Ringkasan Penjualan Kuartal',
+  };
 
   return (
     <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between h-full">
@@ -33,11 +60,9 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              Laporan Ringkasan Penjualan Mingguan
-            </h2>
+            <h2 className="text-sm font-bold text-slate-900">{titleByTab[activeTab]}</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Distribusi porsi pesanan berdasarkan kategori paket katering UMKM
+              Berdasarkan tanggal transaksi pelanggan Lunas (Waktu Indonesia Barat / Real-time)
             </p>
           </div>
 
@@ -45,7 +70,10 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
             {(['Mingguan', 'Bulanan', 'Kuartal'] as const).map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  setActiveTab(tab);
+                  setHoveredDay(null);
+                }}
                 className={`px-3 py-1 rounded-md transition-all ${
                   activeTab === tab
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -62,15 +90,15 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
         <div className="flex flex-wrap items-center gap-4 mt-4 text-[11px] font-medium text-slate-600">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-800"></span>
-            <span>Paket Sehat Diet</span>
+            <span>Menu Harian &amp; Diet</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
-            <span>Paket Makan Siang Kantor</span>
+            <span>Paket Kantor</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-700"></span>
-            <span>Paket Family Mingguan</span>
+            <span>Paket Family</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
@@ -86,9 +114,21 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
           <div className="absolute top-0 right-4 bg-slate-900 text-white p-2.5 rounded-lg shadow-lg text-[11px] z-10 pointer-events-none animate-fadeIn">
             <p className="font-bold text-emerald-300">{hoveredDay.day}</p>
             <div className="space-y-0.5 mt-1 text-slate-300">
-              <p>Total: <b className="text-white">{hoveredDay.total} porsi</b></p>
-              <p>Diet: {hoveredDay.diet} • Kantor: {hoveredDay.kantor}</p>
-              <p>Family: {hoveredDay.family} • Event: {hoveredDay.event}</p>
+              <p>
+                Total: <b className="text-white">{hoveredDay.total} porsi/item</b>
+              </p>
+              {hoveredDay.revenue !== undefined && (
+                <p>
+                  Omset: <b className="text-emerald-300">Rp {Number(hoveredDay.revenue).toLocaleString('id-ID')}</b>
+                </p>
+              )}
+              {(hoveredDay.regularPortions !== undefined ||
+                hoveredDay.subscriptionPortions !== undefined) && (
+                <p>
+                  Menu Biasa: {hoveredDay.regularPortions ?? 0} &bull; Langganan:{' '}
+                  {hoveredDay.subscriptionPortions ?? 0}
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -103,13 +143,18 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
         {/* Stacked Columns */}
         <div className="flex items-end justify-between gap-2 h-52 relative z-0 px-2">
           {chartData.map((item, idx) => {
-            const isToday = item.day.includes('Hari ini');
-            const totalHeightPercent = item.total > 0 ? (item.total / maxTotal) * 100 : 0;
+            const isToday = Boolean(item.isToday || item.day.includes('Hari ini'));
+            const totalHeightPercent = item.total > 0 ? Math.max(8, (item.total / maxTotal) * 100) : 0;
 
             const dietPercent = item.total > 0 ? (item.diet / item.total) * 100 : 0;
             const kantorPercent = item.total > 0 ? (item.kantor / item.total) * 100 : 0;
             const familyPercent = item.total > 0 ? (item.family / item.total) * 100 : 0;
             const eventPercent = item.total > 0 ? (item.event / item.total) * 100 : 0;
+
+            const primaryLabel = item.shortLabel || item.day.split(' ')[0];
+            const secondaryLabel =
+              item.dateLabel ||
+              (item.day.includes('(') ? item.day.split('(')[1].split(')')[0] : '');
 
             return (
               <div
@@ -118,6 +163,12 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
                 onMouseEnter={() => setHoveredDay(item)}
                 onMouseLeave={() => setHoveredDay(null)}
               >
+                {item.total > 0 && (
+                  <span className="text-[10px] font-bold text-slate-600 mb-1">
+                    {item.total}
+                  </span>
+                )}
+
                 {/* Column Bar Container */}
                 <div
                   className={`w-full max-w-[36px] rounded-t-md overflow-hidden flex flex-col-reverse transition-all duration-300 ${
@@ -127,46 +178,44 @@ export function WeeklySalesChart({ data }: { data?: WeeklySalesItem[] }) {
                   }`}
                   style={{ height: `${totalHeightPercent}%` }}
                 >
-                  {/* Prasmanan / Event (bottom) */}
                   <div
                     style={{ height: `${eventPercent}%` }}
                     className="bg-slate-500 w-full"
                     title={`Event: ${item.event}`}
                   />
-                  {/* Family */}
                   <div
                     style={{ height: `${familyPercent}%` }}
                     className="bg-amber-700 w-full"
                     title={`Family: ${item.family}`}
                   />
-                  {/* Kantor */}
                   <div
                     style={{ height: `${kantorPercent}%` }}
                     className="bg-emerald-600 w-full"
                     title={`Kantor: ${item.kantor}`}
                   />
-                  {/* Diet (top) */}
                   <div
                     style={{ height: `${dietPercent}%` }}
                     className="bg-emerald-800 w-full"
-                    title={`Diet: ${item.diet}`}
+                    title={`Menu Harian / Diet: ${item.diet}`}
                   />
                 </div>
 
-                {/* Day Label */}
+                {/* Day / Period Label */}
                 <div className="mt-3 text-center">
                   <span
                     className={`block text-[10px] leading-tight ${
                       isToday
-                        ? 'font-bold text-emerald-700 bg-emerald-50 px-1 py-0.5 rounded'
-                        : 'text-slate-500'
+                        ? 'font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded'
+                        : 'text-slate-600 font-medium'
                     }`}
                   >
-                    {item.day.split(' ')[0]}
+                    {primaryLabel}
                   </span>
-                  <span className="text-[9px] text-slate-400 block">
-                    {item.day.includes('(') ? item.day.split('(')[1].replace(')', '') : ''}
-                  </span>
+                  {secondaryLabel && (
+                    <span className="text-[9px] text-slate-400 block mt-0.5">
+                      {secondaryLabel}
+                    </span>
+                  )}
                 </div>
               </div>
             );

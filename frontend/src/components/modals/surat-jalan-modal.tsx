@@ -134,7 +134,7 @@ export function SuratJalanModal({
               onChange={(e) => setFilterDay(e.target.value)}
               className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-medium text-slate-800 text-xs focus:ring-1 focus:ring-emerald-600 outline-none"
             >
-              {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Semua'].map((d) => (
+              {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Semua'].map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -150,8 +150,8 @@ export function SuratJalanModal({
               className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-medium text-slate-800 text-xs focus:ring-1 focus:ring-emerald-600 outline-none"
             >
               <option value="Semua">Semua Shift</option>
-              <option value="Pagi/Siang">Siang (11:30 - 13:00 WIB)</option>
-              <option value="Sore/Malam">Sore (17:00 - 18:30 WIB)</option>
+              <option value="Pagi/Siang">Siang (12:00 - 13:00 WIB)</option>
+              <option value="Sore/Malam">Malam (18:00 - 19:00 WIB)</option>
             </select>
           </div>
 
@@ -223,8 +223,8 @@ export function SuratJalanModal({
                 <span className="font-bold text-slate-800">
                   {filterDay} •{' '}
                   {filterBatch === 'Sore/Malam'
-                    ? 'Batch Sore (17:00)'
-                    : 'Batch Siang (11:30)'}
+                    ? 'Batch Malam (18:00)'
+                    : 'Batch Siang (12:00)'}
                 </span>
               </div>
               <div>

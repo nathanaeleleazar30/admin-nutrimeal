@@ -86,6 +86,14 @@ const orderController = {
 
       const safeBody = { ...req.body };
       if (!isAdmin) {
+        const rawMethod = String(req.body.payment_method || 'QRIS').trim().toUpperCase();
+        if (rawMethod !== 'QRIS') {
+          return res.status(400).json({
+            success: false,
+            message: 'Metode pembayaran hanya mendukung QRIS.',
+          });
+        }
+
         if (!req.body.package_id) {
           try {
             let itemsToValidate = req.body.items;
@@ -116,13 +124,16 @@ const orderController = {
             });
           }
         }
-        safeBody.payment_status = requestedPaymentStatus === 'COD' ? 'COD' : 'Menunggu Pembayaran';
-        safeBody.status = safeBody.payment_status === 'COD' ? 'Diterima' : 'Menunggu Pembayaran';
+        safeBody.payment_method = 'QRIS';
+        safeBody.payment_status = 'Menunggu Pembayaran';
+        safeBody.status = 'Menunggu Pembayaran';
       } else {
-        safeBody.payment_status = requestedPaymentStatus || 'Menunggu Pembayaran';
+        safeBody.payment_method = 'QRIS';
+        safeBody.payment_status =
+          requestedPaymentStatus === 'Lunas' ? 'Lunas' : 'Menunggu Pembayaran';
         safeBody.status =
           req.body.status ||
-          (['Lunas', 'COD'].includes(safeBody.payment_status) ? 'Diterima' : 'Menunggu Pembayaran');
+          (safeBody.payment_status === 'Lunas' ? 'Diterima' : 'Menunggu Pembayaran');
       }
 
       const newOrder = await orderModel.create(safeBody);
@@ -134,17 +145,25 @@ const orderController = {
         route: '/admin/orders',
       });
 
-      // Otomatis buat notifikasi in-app hanya untuk pesanan yang sudah dibayar (Lunas/COD)
-      if (req.body.customer_id && ['Lunas', 'COD'].includes(newOrder.payment_status)) {
+      // Otomatis buat notifikasi in-app & push FCM hanya untuk pesanan yang sudah dibayar (Lunas)
+      if (newOrder.payment_status === 'Lunas') {
         try {
-          const notificationModel = require('../model/notificationModel');
-          await notificationModel.create({
-            customer_id: req.body.customer_id,
-            title: `Pesanan ${newOrder.id} Diterima! 🎉`,
-            body: `Pesanan ${newOrder.package_name || 'katering sehat'} sebesar Rp ${Number(newOrder.total_price).toLocaleString('id-ID')} telah masuk ke dapur NutriMeal.`,
-            type: 'order',
-            route: '/notifikasi',
-          });
+          let targetCustomerId = req.body.customer_id || req.body.customerId || null;
+          if (!targetCustomerId && newOrder.customer_phone) {
+            const customerModel = require('../model/customerModel');
+            const matchedCust = await customerModel.findByPhone(newOrder.customer_phone);
+            if (matchedCust) targetCustomerId = matchedCust.id;
+          }
+          if (targetCustomerId) {
+            const notificationService = require('../lib/notificationService');
+            await notificationService.sendToCustomer({
+              customerId: targetCustomerId,
+              title: `Pesanan Telah Diterima (#${newOrder.id})`,
+              body: `Terima kasih sudah memesan ${newOrder.package_name || 'menu sehat'} di NutriMeal! Pesanan Anda sebesar Rp ${Number(newOrder.total_price).toLocaleString('id-ID')} telah kami terima dan segera diproses oleh dapur.`,
+              type: 'pesanan',
+              route: '/notifikasi',
+            });
+          }
         } catch (_) {}
       }
 

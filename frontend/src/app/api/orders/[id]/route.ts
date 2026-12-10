@@ -113,7 +113,7 @@ export async function PATCH(
         return NextResponse.json(
           {
             success: false,
-            message: 'Pesanan belum dibayar (Lunas/COD), status tidak dapat diproses atau dikirim.',
+            message: 'Pesanan belum dibayar (Lunas QRIS), status tidak dapat diproses atau dikirim.',
           },
           { status: 409 }
         );

@@ -3,61 +3,30 @@ const defaultPool = require('../lib/db');
 const defaultMidtrans = require('../lib/midtrans');
 const defaultNotificationService = require('../lib/notificationService');
 const defaultAdminNotification = require('../model/adminNotificationModel');
-const { resolveDeliveryBatch, validateCheckoutWindow } = require('../lib/checkoutSchedule');
+const {
+  getWibTimeParts,
+  resolveDeliveryBatch,
+  validateCheckoutWindow,
+} = require('../lib/checkoutSchedule');
 
-const SHIPPING_FEE_IDR = 10000;
-const SHIPPING_ORIGIN_LAT = -7.9718; // Fakultas Vokasi Universitas Brawijaya Dieng
-const SHIPPING_ORIGIN_LNG = 112.5963;
-const SHIPPING_RATE_PER_KM = 2000;
-const SHIPPING_MIN_FEE_IDR = 2000;
+function resolveOrderDay(explicitDay, now = new Date()) {
+  if (explicitDay && String(explicitDay).trim()) {
+    return String(explicitDay).trim();
+  }
+  const wibDay = getWibTimeParts(now).dayName;
+  return ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'].includes(wibDay) ? wibDay : 'Senin';
+}
+
+const {
+  SHIPPING_FEE_IDR,
+  calculateHaversineKm,
+  computeDynamicShippingFee,
+} = require('../lib/shipping');
 const TAX_RATE = 0;
 const QRIS_EXPIRY_MINUTES = 15;
 const CREATING_STALE_MS = 10000;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function calculateHaversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-function computeDynamicShippingFee({ latitude, longitude } = {}) {
-  const lat = latitude !== undefined && latitude !== null && latitude !== '' ? Number(latitude) : NaN;
-  const lng = longitude !== undefined && longitude !== null && longitude !== '' ? Number(longitude) : NaN;
-
-  const hasValidCoords =
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180 &&
-    !(lat === 0 && lng === 0);
-
-  if (!hasValidCoords) {
-    return {
-      shippingFee: SHIPPING_FEE_IDR,
-      distanceKm: null,
-    };
-  }
-
-  const distanceKm = calculateHaversineKm(SHIPPING_ORIGIN_LAT, SHIPPING_ORIGIN_LNG, lat, lng);
-  const shippingFee = Math.max(SHIPPING_MIN_FEE_IDR, Math.round(distanceKm * SHIPPING_RATE_PER_KM));
-  return {
-    shippingFee,
-    distanceKm: Number(distanceKm.toFixed(2)),
-  };
-}
 
 function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value.trim());
@@ -319,7 +288,7 @@ function createPaymentModel({
   getNow = () => new Date(),
 } = {}) {
   async function calculateQuote(
-    { items, package_id, voucher_code, voucher_codes, latitude, longitude },
+    { items, package_id, voucher_code, voucher_codes, latitude, longitude, customer_id, customer_address },
     queryExecutor = pool
   ) {
     const hasItems = Array.isArray(items) && items.length > 0;
@@ -445,7 +414,29 @@ function createPaymentModel({
     }
 
     const tax = 0;
-    const { shippingFee, distanceKm } = computeDynamicShippingFee({ latitude, longitude });
+    let resolvedLat = latitude;
+    let resolvedLng = longitude;
+    if ((resolvedLat === undefined || resolvedLat === null || resolvedLat === '') && customer_id && customer_address) {
+      try {
+        const [addrRows] = await queryExecutor.query(
+          `SELECT latitude, longitude FROM customer_addresses
+           WHERE customer_id = ? AND LOWER(TRIM(address)) = LOWER(TRIM(?))
+             AND latitude IS NOT NULL AND longitude IS NOT NULL
+           LIMIT 1`,
+          [customer_id, customer_address]
+        );
+        if (addrRows && addrRows[0]) {
+          resolvedLat = addrRows[0].latitude;
+          resolvedLng = addrRows[0].longitude;
+        }
+      } catch {
+        // Abaikan jika mock pool unit test atau tabel belum tersedia
+      }
+    }
+    const { shippingFee, distanceKm } = computeDynamicShippingFee({
+      latitude: resolvedLat,
+      longitude: resolvedLng,
+    });
     let discount = 0;
     let appliedVoucher = null;
     const appliedVouchers = [];
@@ -1120,6 +1111,8 @@ function createPaymentModel({
       voucher_codes: body?.voucher_codes,
       latitude: body?.latitude,
       longitude: body?.longitude,
+      customer_id: customerId,
+      customer_address: customerAddress,
     });
 
     const subscriptionSchedule = quote.isSubscription
@@ -1131,6 +1124,8 @@ function createPaymentModel({
     const providerOrderId = orderId;
     const midtransIdempotencyKey = crypto.randomUUID();
 
+    const now = getNow();
+    const day = resolveOrderDay(body?.day, now);
     const deliveryBatch = resolveDeliveryBatch({
       deliveryBatch: body?.delivery_batch,
       deliverySchedule: body?.delivery_schedule,
@@ -1139,7 +1134,7 @@ function createPaymentModel({
     const deliverySchedule = String(
       body?.delivery_schedule ||
         (quote.isSubscription
-          ? 'Senin, 11:30 WIB (Makan Siang & Malam)'
+          ? `Mulai ${day}, ${subscriptionSchedule?.delivery_time_slot || '12:00 - 13:00 WIB'}`
           : deliveryBatch === 'Sore/Malam'
           ? '18:00 - 19:00 WIB'
           : '12:00 - 13:00 WIB')
@@ -1150,10 +1145,9 @@ function createPaymentModel({
         deliveryBatch,
         deliverySchedule,
         items: quote.items,
-        now: getNow(),
+        now,
       });
     }
-    const day = String(body?.day || 'Senin');
 
     const chargePayload = {
       orderId: providerOrderId,

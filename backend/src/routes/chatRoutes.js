@@ -14,4 +14,8 @@ router.post('/messages', chatController.sendMessage);
 // PATCH /api/chat/conversations/:conversationId/read - Tandai dibaca
 router.patch('/conversations/:conversationId/read', chatController.markRead);
 
+// Admin Dashboard online presence heartbeat
+router.post('/admin-presence', chatController.pingAdminPresence);
+router.get('/admin-presence', chatController.getAdminPresence);
+
 module.exports = router;

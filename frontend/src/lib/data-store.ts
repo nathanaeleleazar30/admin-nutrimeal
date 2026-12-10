@@ -80,9 +80,9 @@ export interface CateringOrder {
   createdAt: string;
   notes?: string;
   day?: string; // 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat' | 'Sabtu'
-  addressDetail?: string; // e.g. 'Jakarta Selatan â€¢ Titip Resepsionis'
+  addressDetail?: string; // e.g. 'Jakarta Selatan • Titip Resepsionis'
   menuName?: string; // e.g. 'Grilled Chicken + Salad Brokoli'
-  menuDetail?: string; // e.g. 'Nasi Merah Organik â€¢ Less Oil (1 Porsi)'
+  menuDetail?: string; // e.g. 'Nasi Merah Organik • Less Oil (1 Porsi)'
   portionsCount?: number;
   paymentMethod?: string; // e.g. 'QRIS'
   paymentStatus?: PaymentStatus;
@@ -91,12 +91,27 @@ export interface CateringOrder {
   kitchenNotes?: string;
 }
 
+export interface CustomerAddressItem {
+  id: string;
+  label: string;
+  recipientName?: string;
+  phone?: string;
+  address: string;
+  detail?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  isDefault: boolean;
+  distanceKm?: number | null;
+  estimatedShippingFee?: number | null;
+}
+
 export interface Customer {
   id: string;
   name: string;
   email: string;
   phone: string;
   address: string;
+  addresses?: CustomerAddressItem[];
   type: CustomerType;
   companyName?: string;
   totalOrders: number;
@@ -322,7 +337,7 @@ class NutriMealDatabase {
       name: 'Paket Hemat Siang (Khusus Kantor)',
       type: 'Bulanan',
       description:
-        '30 Hari â€¢ 30x makan (1x makan siang/hari). Solusi makan siang bergizi langsung tiba di meja kantor.',
+        '30 Hari • 30x makan (1x makan siang/hari). Solusi makan siang bergizi langsung tiba di meja kantor.',
       price: 400000,
       portions: '30x Makan Siang Kantor',
       portionCount: 443,

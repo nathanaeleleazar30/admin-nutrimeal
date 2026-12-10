@@ -64,10 +64,19 @@ function isEveningMeal(deliveryTime?: string): boolean {
   );
 }
 
+function getDefaultWibDay(): DayName {
+  const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const utcDay = wibNow.getUTCDay();
+  if (utcDay >= 1 && utcDay <= 5) {
+    return DAYS[utcDay - 1];
+  }
+  return 'Senin';
+}
+
 export default function AdminMenuSchedulePage() {
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedDay, setSelectedDay] = useState<DayName>('Senin');
+  const [selectedDay, setSelectedDay] = useState<DayName>(getDefaultWibDay);
   const [slotFilter, setSlotFilter] = useState<'Semua' | 'Siang' | 'Malam'>('Semua');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [showPickerModal, setShowPickerModal] = useState(false);
@@ -345,7 +354,7 @@ export default function AdminMenuSchedulePage() {
                         </button>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        {meal.category} Ã¢â‚¬Â¢ {meal.calories} kkal Ã¢â‚¬Â¢ Rp {meal.price.toLocaleString('id-ID')}
+                        {meal.category} &bull; {meal.calories} kkal &bull; Rp {meal.price.toLocaleString('id-ID')}
                       </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <span
@@ -499,7 +508,7 @@ export default function AdminMenuSchedulePage() {
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">{meal.name}</p>
                         <p className="text-[11px] text-slate-500 truncate">
-                          {meal.category} Ã¢â‚¬Â¢ {meal.schedule} Ã¢â‚¬Â¢ {meal.deliveryTime}
+                          {meal.category} &bull; {meal.schedule}
                         </p>
                       </div>
                     </div>

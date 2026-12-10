@@ -1,4 +1,10 @@
 const pool = require('../lib/db');
+const { getWibTimeParts } = require('../lib/checkoutSchedule');
+
+function getDefaultWibDay() {
+  const dayName = getWibTimeParts(new Date()).dayName;
+  return ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'].includes(dayName) ? dayName : 'Senin';
+}
 
 const orderModel = {
   async getAll({ status, batch, day, search, customer_id } = {}) {
@@ -68,9 +74,9 @@ const orderModel = {
       data.menu_name || null,
       data.menu_detail || null,
       Number(data.portions_count || 1),
-      data.delivery_schedule || '11:30 - 13:00 WIB',
+      data.delivery_schedule || (data.delivery_batch === 'Sore/Malam' ? '18:00 - 19:00 WIB' : '12:00 - 13:00 WIB'),
       data.delivery_batch || 'Pagi/Siang',
-      data.day || 'Senin',
+      data.day || getDefaultWibDay(),
       data.status || 'Menunggu Pembayaran',
       Number(data.total_price),
       data.payment_method || 'QRIS',

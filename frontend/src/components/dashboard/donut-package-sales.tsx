@@ -12,9 +12,17 @@ interface DonutCategory {
 export function DonutPackageSales({
   totalPortions = 0,
   categories,
+  title = 'Menu Terlaris Pilihan Keranjang',
+  subtitle = 'Real-time',
+  centerLabel = 'PORSI LAKU',
+  emptyText = 'Belum ada pesanan Lunas pada periode ini.',
 }: {
   totalPortions?: number;
   categories?: DonutCategory[];
+  title?: string;
+  subtitle?: string;
+  centerLabel?: string;
+  emptyText?: string;
 }) {
   const items: DonutCategory[] = categories || [];
 
@@ -28,11 +36,9 @@ export function DonutPackageSales({
 
   return (
     <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-bold text-slate-900">
-          Menu Terlaris Pilihan Keranjang
-        </h2>
-        <span className="text-[11px] text-slate-400">Bulan Ini</span>
+      <div className="flex items-center justify-between mb-3 gap-2">
+        <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+        <span className="text-[11px] text-slate-400 shrink-0">{subtitle}</span>
       </div>
 
       {/* SVG Donut Chart */}
@@ -67,7 +73,7 @@ export function DonutPackageSales({
               {totalPortions.toLocaleString('id-ID')}
             </span>
             <span className="text-[9px] font-bold text-slate-400 tracking-wider">
-              PORSI LAKU
+              {centerLabel}
             </span>
           </div>
         </div>
@@ -77,7 +83,7 @@ export function DonutPackageSales({
       <div className="space-y-2 mt-4 pt-3 border-t border-slate-100">
         {items.length === 0 ? (
           <p className="text-xs text-slate-400 text-center py-2">
-            Belum ada pesanan Lunas pada periode ini.
+            {emptyText}
           </p>
         ) : (
           items.map((cat, idx) => (

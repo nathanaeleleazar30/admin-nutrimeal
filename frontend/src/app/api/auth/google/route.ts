@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       data: backendData.data,
     });
 
-    // Simpan cookie admin_token
+    // Simpan cookie admin_token & profil aktif
     if (backendData.data?.token) {
       response.cookies.set('admin_token', backendData.data.token, {
         httpOnly: true,
@@ -60,6 +60,21 @@ export async function POST(request: Request) {
         path: '/',
         maxAge: 60 * 60 * 24 * 7,
       });
+      response.cookies.set(
+        'admin_profile',
+        JSON.stringify({
+          id: backendData.data.id,
+          name: backendData.data.name,
+          email: backendData.data.email,
+          role: backendData.data.role || 'admin',
+        }),
+        {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          maxAge: 60 * 60 * 24 * 7,
+        }
+      );
     }
 
     return response;

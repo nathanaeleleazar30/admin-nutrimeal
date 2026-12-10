@@ -42,7 +42,8 @@ export default function AdminLoginPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        router.push('/');
+        router.replace('/');
+        router.refresh();
       } else {
         setErrorMsg(data.message || 'Email atau password salah.');
       }
@@ -71,7 +72,8 @@ export default function AdminLoginPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        router.push('/');
+        router.replace('/');
+        router.refresh();
       } else {
         setErrorMsg(data.message || 'Login Google Admin gagal. Pastikan akun Google terdaftar sebagai admin.');
       }

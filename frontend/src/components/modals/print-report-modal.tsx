@@ -165,12 +165,12 @@ export function PrintReportModal({ isOpen, onClose, analytics }: PrintReportModa
 
           {/* Operational Delivery Shift Recap */}
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
-            <h4 className="font-bold text-slate-900 mb-1">Status Shift Operasional (Lunas/COD)</h4>
+            <h4 className="font-bold text-slate-900 mb-1">Status Shift Operasional (Lunas QRIS)</h4>
             <p className="text-[11px] text-slate-600">
-              • Batch Pagi/Siang (11:00 - 12:30 WIB): <b>{morningText}</b> - Status: <b>{morningStatus}</b>
+              • Batch Pagi/Siang (12:00 - 13:00 WIB): <b>{morningText}</b> - Status: <b>{morningStatus}</b>
             </p>
             <p className="text-[11px] text-slate-600">
-              • Batch Sore/Malam (16:00 - 17:30 WIB): <b>{eveningText}</b> - Status: <b>{eveningStatus}</b>
+              • Batch Sore/Malam (18:00 - 19:00 WIB): <b>{eveningText}</b> - Status: <b>{eveningStatus}</b>
             </p>
           </div>
 
