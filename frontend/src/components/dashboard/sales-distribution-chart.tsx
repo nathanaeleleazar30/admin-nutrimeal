@@ -234,7 +234,7 @@ export function SalesDistributionChart() {
   }, [buckets.length, selectedPeriod]);
 
   return (
-    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between h-full">
+    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col">
       {/* Chart Header */}
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-sm font-bold text-slate-900 tracking-tight">

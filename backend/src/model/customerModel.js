@@ -1,4 +1,27 @@
 const pool = require('../lib/db');
+const { computeDynamicShippingFee } = require('../lib/shipping');
+
+function formatAddressRow(a) {
+  if (!a) return null;
+  const lat = a.latitude !== null && a.latitude !== undefined ? Number(a.latitude) : null;
+  const lng = a.longitude !== null && a.longitude !== undefined ? Number(a.longitude) : null;
+  const hasCoords = lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng);
+  const feeInfo = hasCoords ? computeDynamicShippingFee({ latitude: lat, longitude: lng }) : null;
+  return {
+    id: String(a.id),
+    customer_id: String(a.customer_id),
+    label: a.label || 'Alamat Tersimpan',
+    recipient_name: a.recipient_name || '',
+    phone: a.phone || '',
+    address: a.address || '',
+    detail: a.detail || '',
+    latitude: lat,
+    longitude: lng,
+    is_default: Boolean(Number(a.is_default)),
+    distance_km: feeInfo ? feeInfo.distanceKm : null,
+    estimated_shipping_fee: feeInfo ? feeInfo.shippingFee : null,
+  };
+}
 
 function normalizePhoneNumber(phone) {
   if (phone === undefined || phone === null) return '';
@@ -40,13 +63,107 @@ const customerModel = {
 
     sql += ' ORDER BY created_at DESC';
     const [rows] = await pool.query(sql, params);
-    return rows.map(formatCustomerRow);
+
+    const addressesByCustomer = new Map();
+    try {
+      const [addrRows] = await pool.query(
+        'SELECT * FROM customer_addresses ORDER BY is_default DESC, created_at ASC'
+      );
+      for (const a of addrRows || []) {
+        const key = String(a.customer_id);
+        if (!addressesByCustomer.has(key)) addressesByCustomer.set(key, []);
+        addressesByCustomer.get(key).push(formatAddressRow(a));
+      }
+    } catch {
+      // Abaikan jika tabel customer_addresses belum dimigrasi
+    }
+
+    return rows.map((r) => {
+      const formatted = formatCustomerRow(r);
+      formatted.addresses = addressesByCustomer.get(String(r.id)) || [];
+      return formatted;
+    });
   },
 
   async getById(id) {
     const sql = 'SELECT * FROM customers WHERE id = ?';
     const [rows] = await pool.query(sql, [id]);
-    return formatCustomerRow(rows[0]);
+    const formatted = formatCustomerRow(rows[0]);
+    if (!formatted) return null;
+    formatted.addresses = await this.getAddresses(id);
+    return formatted;
+  },
+
+  async getAddresses(customerId) {
+    try {
+      const [rows] = await pool.query(
+        'SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, created_at ASC',
+        [customerId]
+      );
+      return (rows || []).map(formatAddressRow);
+    } catch {
+      return [];
+    }
+  },
+
+  async saveAddress(customerId, data) {
+    const cleanAddress = String(data.address || '').trim();
+    if (!cleanAddress) {
+      throw new Error('Alamat tidak boleh kosong.');
+    }
+
+    const id = data.id || `addr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const isDefault = Boolean(data.is_default || data.isDefault);
+    const lat =
+      data.latitude !== undefined && data.latitude !== null && data.latitude !== ''
+        ? Number(data.latitude)
+        : null;
+    const lng =
+      data.longitude !== undefined && data.longitude !== null && data.longitude !== ''
+        ? Number(data.longitude)
+        : null;
+
+    if (isDefault) {
+      await pool.query('UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?', [customerId]);
+      await pool.query('UPDATE customers SET address = ? WHERE id = ?', [cleanAddress, customerId]);
+    }
+
+    await pool.query(
+      `INSERT INTO customer_addresses (
+        id, customer_id, label, recipient_name, phone, address, detail, latitude, longitude, is_default
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        label = VALUES(label),
+        recipient_name = VALUES(recipient_name),
+        phone = VALUES(phone),
+        address = VALUES(address),
+        detail = VALUES(detail),
+        latitude = COALESCE(VALUES(latitude), latitude),
+        longitude = COALESCE(VALUES(longitude), longitude),
+        is_default = VALUES(is_default)`,
+      [
+        id,
+        customerId,
+        data.label || (isDefault ? 'Alamat Utama' : 'Alamat Tersimpan'),
+        data.recipient_name || data.recipientName || null,
+        normalizePhoneNumber(data.phone) || null,
+        cleanAddress,
+        data.detail || null,
+        Number.isFinite(lat) ? lat : null,
+        Number.isFinite(lng) ? lng : null,
+        isDefault ? 1 : 0,
+      ]
+    );
+
+    return this.getAddresses(customerId);
+  },
+
+  async deleteAddress(customerId, addressId) {
+    const [result] = await pool.query(
+      'DELETE FROM customer_addresses WHERE id = ? AND customer_id = ?',
+      [addressId, customerId]
+    );
+    return result.affectedRows > 0;
   },
 
   async findByEmail(email) {
@@ -197,6 +314,25 @@ const customerModel = {
     ];
 
     await pool.query(sql, params);
+
+    if (data.address && String(data.address).trim() && String(data.address).trim() !== 'Belum diisi') {
+      try {
+        await this.saveAddress(id, {
+          id: `addr-${id}-main`,
+          label: 'Alamat Utama',
+          recipient_name: data.name !== undefined ? data.name : existing.name,
+          phone: nextPhone,
+          address: String(data.address).trim(),
+          detail: data.address_detail || null,
+          latitude: data.latitude,
+          longitude: data.longitude,
+          is_default: true,
+        });
+      } catch {
+        // Abaikan jika gagal sinkronisasi alamat ke tabel multi-alamat
+      }
+    }
+
     return this.getById(id);
   },
 
@@ -256,6 +392,25 @@ const customerModel = {
     ];
 
     await pool.query(sql, params);
+
+    if (data.address && String(data.address).trim() && String(data.address).trim() !== 'Belum diisi') {
+      try {
+        await this.saveAddress(id, {
+          id: `addr-${id}-main`,
+          label: 'Alamat Utama',
+          recipient_name: data.name !== undefined ? data.name : existing.name,
+          phone: nextPhone,
+          address: String(data.address).trim(),
+          detail: data.address_detail || null,
+          latitude: data.latitude,
+          longitude: data.longitude,
+          is_default: true,
+        });
+      } catch {
+        // Abaikan jika gagal sinkronisasi alamat ke tabel multi-alamat
+      }
+    }
+
     return this.getById(id);
   },
 

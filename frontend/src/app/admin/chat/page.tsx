@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
@@ -7,13 +7,7 @@ import {
   Send,
   Search,
   Phone,
-  User,
-  Clock,
-  Circle,
   CheckCircle2,
-  MoreVertical,
-  Paperclip,
-  Smile,
 } from 'lucide-react';
 
 interface ServiceTicket {
@@ -38,7 +32,7 @@ interface Conversation {
   customerId?: string;
   customerName: string;
   customerPhone: string;
-  customerType: 'Personal' | 'Korporat / Kantor' | 'Keluarga';
+  customerAvatar?: string | null;
   lastMessage: string;
   lastTime: string;
   unreadCount: number;
@@ -48,58 +42,55 @@ interface Conversation {
 
 const initialConversations: Conversation[] = [];
 
-const quickServiceChips = [
-  {
-    label: 'ðŸ“ Ubah Alamat Pengiriman',
-    text: 'Tentu bisa! Perubahan alamat makan siang untuk besok kami terima maksimal pukul 19:00 WIB malam ini. Sudah kami catat dan update ke sistem kurir katering ya.',
-    ticketCategory: 'Ubah Alamat' as const,
-    ticketTitle: 'Tiket Perubahan Alamat Pengiriman',
-    ticketDetails: 'Alamat tujuan dialihkan sesuai permintaan pelanggan. Kurir telah diinfokan.',
-  },
-  {
-    label: 'âš¡ Ganti Jadwal Makan Siang',
-    text: 'Jadwal makan siang Anda berhasil dimajukan ke pukul 11:30 WIB. Tim dapur telah memprioritaskan pesanan Anda.',
-    ticketCategory: 'Jadwal Makan' as const,
-    ticketTitle: 'Tiket Perubahan Jadwal Makan Siang',
-    ticketDetails: 'Slot waktu diperbarui menjadi 11:30 - 12:30 WIB.',
-  },
-  {
-    label: 'ðŸ›µ Cek Posisi Kurir Hari Ini',
-    text: 'Kurir Budi Santoso saat ini sedang dalam perjalanan menuju lokasi Anda. Estimasi tiba dalam 15-20 menit.',
-    ticketCategory: 'Cek Kurir' as const,
-    ticketTitle: 'Informasi Tracking Posisi Kurir',
-    ticketDetails: 'Kurir Budi Santoso (Motor 01) - Dalam pengantaran.',
-  },
-  {
-    label: 'â¸ Pause Langganan Weekend',
-    text: 'Permintaan jeda (pause) langganan untuk akhir pekan telah aktif. Kuota makan Anda tidak berkurang dan otomatis diperpanjang ke minggu depan.',
-    ticketCategory: 'Pause Langganan' as const,
-    ticketTitle: 'Tiket Jeda (Pause) Langganan Katering',
-    ticketDetails: 'Langganan dijeda untuk Sabtu-Minggu. Kuota aman.',
-  },
-  {
-    label: 'ðŸ“‹ Konsultasi Alergi Menu',
-    text: 'Catatan alergi Anda sudah kami verifikasi dengan Chef Ahli Gizi. Kami pastikan hidangan bebas dari alergen yang Anda sebutkan.',
-    ticketCategory: 'Konsultasi Alergi' as const,
-    ticketTitle: 'Konfirmasi Pantangan Alergi Medis Dapur',
-    ticketDetails: 'Bebas gluten / seafood sesuai instruksi profil pelanggan.',
-  },
-  {
-    label: 'ðŸ“„ Minta Invoice Langganan',
-    text: 'Invoice resmi pembayaran langganan katering telah kami buat dan link unduhannya telah tersedia.',
-    ticketCategory: 'Invoice' as const,
-    ticketTitle: 'Invoice Resmi Katering NutriMeal',
-    ticketDetails: 'Invoice PDF resmi telah diterbitkan.',
-  },
-];
-
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000')
   .replace(/\/api\/?$/, '')
   .replace(/\/$/, '');
 
+function resolveAvatarUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  return `${API_BASE}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
+
+function CustomerAvatar({
+  name,
+  avatarUrl,
+  sizeClass = 'w-9 h-9 text-xs',
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  sizeClass?: string;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const src = !imgError ? resolveAvatarUrl(avatarUrl) : null;
+  const initials = (name || 'PL').slice(0, 2).toUpperCase();
+
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        onError={() => setImgError(true)}
+        className={`${sizeClass} rounded-full object-cover border border-slate-200 shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${sizeClass} rounded-full bg-emerald-800 text-white flex items-center justify-center font-black shrink-0`}
+    >
+      {initials}
+    </div>
+  );
+}
+
 export default function AdminChatPage() {
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
-  const [selectedConvId, setSelectedConvId] = useState<string | null>('conv-1');
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [inputText, setInputText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -112,9 +103,10 @@ export default function AdminChatPage() {
       const res = await fetch(`${API_BASE}/api/chat/conversations`);
       if (res.ok) {
         const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+        if (json.success && Array.isArray(json.data)) {
           setConversations(json.data);
           setSelectedConvId((prev) => {
+            if (json.data.length === 0) return null;
             if (!prev) return json.data[0].id;
             const exists = json.data.some((c: Conversation) => c.id === prev);
             return exists ? prev : json.data[0].id;
@@ -122,7 +114,7 @@ export default function AdminChatPage() {
         }
       }
     } catch {
-      // Jika server Express offline sementara, biarkan initialConversations
+      // Jika server Express offline sementara, biarkan state terakhir
     }
   };
 
@@ -139,7 +131,11 @@ export default function AdminChatPage() {
   const handleSelectConv = async (convId: string) => {
     setSelectedConvId(convId);
     setConversations((prev) =>
-      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0, messages: c.messages.map((m) => ({ ...m, read: true })) } : c))
+      prev.map((c) =>
+        c.id === convId
+          ? { ...c, unreadCount: 0, messages: c.messages.map((m) => ({ ...m, read: true })) }
+          : c
+      )
     );
     try {
       await fetch(`${API_BASE}/api/chat/conversations/${convId}/read`, {
@@ -166,7 +162,6 @@ export default function AdminChatPage() {
       ticket: ticketData,
     };
 
-    // Update optimistik di UI
     setConversations((prev) =>
       prev.map((c) =>
         c.id === selectedConvId
@@ -181,14 +176,13 @@ export default function AdminChatPage() {
     );
     if (!customText) setInputText('');
 
-    // Kirim ke backend Express
     try {
       await fetch(`${API_BASE}/api/chat/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           conversationId: selectedConvId,
-          customerId: selectedConv?.customerId || 'cst-1',
+          customerId: selectedConv?.customerId,
           sender: 'admin',
           text: textToSend,
           time: timeStr,
@@ -201,17 +195,6 @@ export default function AdminChatPage() {
     } catch (err) {
       console.warn('Gagal sinkronisasi pesan ke server:', err);
     }
-  };
-
-  const handleSendServiceChip = (chip: typeof quickServiceChips[0]) => {
-    const ticket: ServiceTicket = {
-      id: `TKT-${Math.floor(1000 + Math.random() * 9000)}`,
-      category: chip.ticketCategory,
-      title: chip.ticketTitle,
-      details: chip.ticketDetails,
-      status: 'Terverifikasi',
-    };
-    handleSend(chip.text, ticket);
   };
 
   const filteredConvs = conversations.filter(
@@ -228,7 +211,7 @@ export default function AdminChatPage() {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
             <MessageSquare className="w-6 h-6 text-emerald-800" />
-            <span>Chat & CS Pelanggan (NutriCare)</span>
+            <span>Chat &amp; CS Pelanggan (NutriCare)</span>
             {totalUnread > 0 && (
               <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-500 text-white">
                 {totalUnread} Baru
@@ -236,7 +219,7 @@ export default function AdminChatPage() {
             )}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Tangani tiket layanan mobile, perubahan alamat, jeda langganan, dan koordinasi pengiriman langsung dengan pelanggan.
+            Tangani layanan pelanggan, perubahan alamat, jeda langganan, dan koordinasi pengiriman langsung.
           </p>
         </div>
       </div>
@@ -261,54 +244,42 @@ export default function AdminChatPage() {
 
           {/* Conversation Items */}
           <div className="flex-1 overflow-y-auto">
-            {filteredConvs.map((conv) => (
-              <button
-                key={conv.id}
-                onClick={() => handleSelectConv(conv.id)}
-                className={`w-full text-left px-4 py-3.5 border-b border-slate-50 hover:bg-slate-50 transition-colors ${
-                  selectedConvId === conv.id ? 'bg-emerald-50 border-l-2 border-l-emerald-700' : ''
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  {/* Avatar */}
-                  <div className="relative shrink-0">
-                    <div className="w-9 h-9 rounded-full bg-emerald-800 text-white flex items-center justify-center text-xs font-black">
-                      {conv.customerName.slice(0, 2).toUpperCase()}
-                    </div>
-                    {conv.isOnline && (
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white" />
-                    )}
-                  </div>
+            {filteredConvs.length === 0 ? (
+              <p className="p-4 text-xs text-slate-400 text-center">Belum ada percakapan masuk.</p>
+            ) : (
+              filteredConvs.map((conv) => (
+                <button
+                  key={conv.id}
+                  onClick={() => handleSelectConv(conv.id)}
+                  className={`w-full text-left px-4 py-3.5 border-b border-slate-50 hover:bg-slate-50 transition-colors ${
+                    selectedConvId === conv.id ? 'bg-emerald-50 border-l-2 border-l-emerald-700' : ''
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <CustomerAvatar
+                      name={conv.customerName}
+                      avatarUrl={conv.customerAvatar}
+                      sizeClass="w-9 h-9 text-xs"
+                    />
 
-                  {/* Info */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-slate-900 truncate">{conv.customerName}</p>
-                      <span className="text-[10px] text-slate-400 shrink-0">{conv.lastTime}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-900 truncate">{conv.customerName}</p>
+                        <span className="text-[10px] text-slate-400 shrink-0">{conv.lastTime}</span>
+                      </div>
+                      <div className="flex items-center justify-between mt-0.5">
+                        <p className="text-[11px] text-slate-500 truncate">{conv.lastMessage}</p>
+                        {conv.unreadCount > 0 && (
+                          <span className="ml-1 shrink-0 w-4 h-4 rounded-full bg-emerald-700 text-white text-[9px] font-bold flex items-center justify-center">
+                            {conv.unreadCount}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between mt-0.5">
-                      <p className="text-[11px] text-slate-500 truncate">{conv.lastMessage}</p>
-                      {conv.unreadCount > 0 && (
-                        <span className="ml-1 shrink-0 w-4 h-4 rounded-full bg-emerald-700 text-white text-[9px] font-bold flex items-center justify-center">
-                          {conv.unreadCount}
-                        </span>
-                      )}
-                    </div>
-                    <span
-                      className={`mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full inline-block ${
-                        conv.customerType === 'Korporat / Kantor'
-                          ? 'bg-sky-50 text-sky-700'
-                          : conv.customerType === 'Keluarga'
-                          ? 'bg-amber-50 text-amber-700'
-                          : 'bg-emerald-50 text-emerald-700'
-                      }`}
-                    >
-                      {conv.customerType}
-                    </span>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              ))
+            )}
           </div>
         </div>
 
@@ -318,37 +289,32 @@ export default function AdminChatPage() {
             {/* Chat Header */}
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
-                <div className="relative">
-                  <div className="w-9 h-9 rounded-full bg-emerald-800 text-white flex items-center justify-center text-xs font-black">
-                    {selectedConv.customerName.slice(0, 2).toUpperCase()}
-                  </div>
-                  {selectedConv.isOnline && (
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white" />
-                  )}
-                </div>
+                <CustomerAvatar
+                  name={selectedConv.customerName}
+                  avatarUrl={selectedConv.customerAvatar}
+                  sizeClass="w-9 h-9 text-xs"
+                />
                 <div>
                   <p className="text-sm font-bold text-slate-900">{selectedConv.customerName}</p>
                   <p className="text-[11px] text-slate-500 flex items-center gap-1">
                     <Phone className="w-3 h-3" />
-                    <span>{selectedConv.customerPhone}</span>
-                    <span className="mx-1">â€¢</span>
-                    <span className={selectedConv.isOnline ? 'text-emerald-600 font-semibold' : 'text-slate-400'}>
-                      {selectedConv.isOnline ? 'Online' : 'Offline'}
-                    </span>
+                    <span>{selectedConv.customerPhone || '-'}</span>
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <a
-                  href={`https://wa.me/${selectedConv.customerPhone.replace(/[^0-9]/g, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </a>
+                {selectedConv.customerPhone && (
+                  <a
+                    href={`https://wa.me/${selectedConv.customerPhone.replace(/[^0-9]/g, '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                )}
               </div>
             </div>
 
@@ -360,8 +326,12 @@ export default function AdminChatPage() {
                   className={`flex ${msg.sender === 'admin' ? 'justify-end' : 'justify-start'}`}
                 >
                   {msg.sender === 'customer' && (
-                    <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] font-black shrink-0 mr-2 mt-auto">
-                      <User className="w-3.5 h-3.5" />
+                    <div className="mr-2 mt-auto">
+                      <CustomerAvatar
+                        name={selectedConv.customerName}
+                        avatarUrl={selectedConv.customerAvatar}
+                        sizeClass="w-7 h-7 text-[10px]"
+                      />
                     </div>
                   )}
                   <div
@@ -373,7 +343,6 @@ export default function AdminChatPage() {
                   >
                     <p>{msg.text}</p>
 
-                    {/* Service Ticket Card (Matching Flutter admin_chat_screen) */}
                     {msg.ticket && (
                       <div className="mt-2.5 p-3 rounded-xl bg-emerald-900/40 border border-emerald-500/40 text-emerald-100 space-y-1">
                         <div className="flex items-center justify-between">
@@ -394,7 +363,6 @@ export default function AdminChatPage() {
                         msg.sender === 'admin' ? 'text-emerald-200' : 'text-slate-400'
                       }`}
                     >
-                      <Clock className="w-2.5 h-2.5" />
                       <span>{msg.time}</span>
                       {msg.sender === 'admin' && (
                         <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300" />
@@ -404,24 +372,6 @@ export default function AdminChatPage() {
                 </div>
               ))}
               <div ref={messagesEndRef} />
-            </div>
-
-            {/* Quick Service Action Chips (Matching Mobile App) */}
-            <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/50">
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                <span>Respon Cepat Tiket Layanan Mobile:</span>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {quickServiceChips.map((chip, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleSendServiceChip(chip)}
-                    className="shrink-0 px-2.5 py-1 rounded-full bg-white text-slate-700 text-[11px] font-medium hover:bg-emerald-50 hover:text-emerald-800 transition-colors border border-slate-200 shadow-2xs"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Input Area */}

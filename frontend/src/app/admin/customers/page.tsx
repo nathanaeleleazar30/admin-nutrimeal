@@ -72,47 +72,28 @@ export default function AdminCustomersPage() {
     fetchCustomers();
   }, []);
 
-  const getCustomerStats = (cust: Customer): CustomerPhysicalStats => {
-    const isPersonal = cust.type === 'Personal';
-    const isCorp = cust.type === 'Korporat / Kantor';
-    const height = isPersonal ? 163 : isCorp ? 172 : 168;
-    const weight = isPersonal ? 52 : isCorp ? 68 : 61;
-    const age = isPersonal ? 24 : isCorp ? 31 : 28;
-    const bmiVal = Number((weight / Math.pow(height / 100, 2)).toFixed(1));
-    let cat = 'Ideal & Normal (Healthy)';
-    if (bmiVal < 18.5) cat = 'Kurang (Underweight)';
-    else if (bmiVal >= 25 && bmiVal < 30) cat = 'Kelebihan (Overweight)';
-    else if (bmiVal >= 30) cat = 'Obesitas';
-
-    return {
-      heightCm: height,
-      weightKg: weight,
-      age: age,
-      bmi: bmiVal,
-      bmiCategory: cat,
-      nutritionScore: 88,
-    };
-  };
-
-  const getSavedAddresses = (cust: Customer): SavedAddress[] => {
-    return [
-      {
-        label: 'Alamat Utama (Rumah)',
-        recipientName: cust.name,
-        phoneNumber: cust.phone,
-        fullAddress: cust.address,
-        deliveryNote: 'Pagar hitam, titip di pos satpam atau meja teras jika tidak di rumah.',
-        isDefault: true,
-      },
-      {
-        label: 'Kantor / Tempat Kerja',
-        recipientName: `${cust.name} (Divisi Operasional)`,
-        phoneNumber: cust.phone,
-        fullAddress: cust.companyName ? `${cust.companyName}, Lt. 4, Kawasan Bisnis Utama` : 'Gedung Graha Tower Lt. 8, Unit 802',
-        deliveryNote: 'Antar sebelum jam 11:45 WIB, titip di resepsionis lobi utama.',
-        isDefault: false,
-      },
-    ];
+  const getSavedAddresses = (cust: Customer) => {
+    if (Array.isArray(cust.addresses) && cust.addresses.length > 0) {
+      return cust.addresses;
+    }
+    if (cust.address && cust.address !== 'Belum diisi') {
+      return [
+        {
+          id: 'main',
+          label: 'Alamat Utama',
+          recipientName: cust.name,
+          phone: cust.phone,
+          address: cust.address,
+          detail: undefined,
+          latitude: null,
+          longitude: null,
+          isDefault: true,
+          distanceKm: null,
+          estimatedShippingFee: null,
+        },
+      ];
+    }
+    return [];
   };
 
   const filtered = customers.filter((c) => {
@@ -258,9 +239,8 @@ export default function AdminCustomersPage() {
         </div>
       )}
 
-      {/* Customer Health & Multi-Address Modal (Matching Flutter profile_detail_screen & address_screen) */}
+      {/* Customer Health & Multi-Address Modal */}
       {selectedCustomer && (() => {
-        const stats = getCustomerStats(selectedCustomer);
         const addresses = getSavedAddresses(selectedCustomer);
 
         return (
@@ -302,25 +282,58 @@ export default function AdminCustomersPage() {
 
               {/* Modal Body */}
               <div className="p-5 overflow-y-auto space-y-5 text-xs">
-                {/* Delivery Address from Customer Profile */}
+                {/* Delivery Addresses from Customer Profile & Orders */}
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm flex items-center gap-1.5 mb-2.5">
                     <Navigation className="w-4 h-4 text-emerald-700" />
-                    <span>Alamat Pengiriman</span>
+                    <span>Daftar Alamat Pengiriman ({addresses.length})</span>
                   </h3>
 
-                  {selectedCustomer.address && selectedCustomer.address !== 'Belum diisi' ? (
-                    <div className="p-3.5 rounded-xl border bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-300 text-xs">
-                      <div className="flex items-center justify-between mb-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900">Alamat Utama</span>
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-800 text-white">
-                            Utama
-                          </span>
+                  {addresses.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {addresses.map((addr) => (
+                        <div
+                          key={addr.id}
+                          className={`p-3.5 rounded-xl border text-xs ${
+                            addr.isDefault
+                              ? 'bg-emerald-50/40 border-emerald-300 ring-1 ring-emerald-300'
+                              : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900">{addr.label}</span>
+                              {addr.isDefault && (
+                                <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-800 text-white">
+                                  Utama
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-500">
+                              {addr.phone || selectedCustomer.phone}
+                            </span>
+                          </div>
+                          <p className="text-slate-700 font-medium mt-1">{addr.address}</p>
+                          {addr.detail && (
+                            <p className="text-[11px] text-slate-500 mt-1">Catatan: {addr.detail}</p>
+                          )}
+                          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px]">
+                            {addr.latitude !== null &&
+                            addr.latitude !== undefined &&
+                            addr.longitude !== null &&
+                            addr.longitude !== undefined ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 border border-emerald-200">
+                                {addr.distanceKm ?? '-'} km &bull; Ongkir Rp{' '}
+                                {Number(addr.estimatedShippingFee || 0).toLocaleString('id-ID')}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 border border-amber-200">
+                                Koordinat belum tersimpan (fallback ongkir Rp 10.000)
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <span className="text-[11px] text-slate-500">{selectedCustomer.phone}</span>
-                      </div>
-                      <p className="text-slate-700 font-medium mt-1">{selectedCustomer.address}</p>
+                      ))}
                     </div>
                   ) : (
                     <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-500">

@@ -223,7 +223,7 @@ export default function AdminOrdersPage() {
                 onChange={(e) => setDayFilter(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:ring-1 focus:ring-emerald-700 cursor-pointer"
               >
-                {['Semua Hari', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map((d) => (
+                {['Semua Hari', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'].map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>

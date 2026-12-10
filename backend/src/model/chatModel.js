@@ -1,160 +1,36 @@
 const pool = require('../lib/db');
 
-// In-Memory fallback store untuk menjamin ketersediaan data jika MySQL offline
-let inMemoryConversations = [
-  {
-    id: 'conv-1',
-    customer_id: 'cst-1',
-    customer_name: 'Andi Pratama',
-    customer_phone: '+62 812-4491-0021',
-    customer_type: 'Personal',
-    last_message: 'Siap Kak Andi!, catatan zero-waste sudah kami tambahkan 🌱',
-    last_time: '10:21',
-    unread_count: 0,
-    is_online: 1,
-    messages: [
-      {
-        id: 'm1',
-        conversation_id: 'conv-1',
-        customer_id: 'cst-1',
-        sender: 'admin',
-        text: 'Halo! 👋 Selamat datang di layanan Customer Care NutriMeal. Ada kendala jadwal pengiriman katering, perubahan alamat, atau konsultasi menu yang bisa kami bantu hari ini?',
-        time: '10:15',
-        is_read: 1,
-      },
-      {
-        id: 'm2',
-        conversation_id: 'conv-1',
-        customer_id: 'cst-1',
-        sender: 'customer',
-        text: 'Halo Kak, besok siang jam 11:30 katering saya mau dialihkan ke kantor di SCBD Lot 18 lantai 12 apa masih sempat diproses? Soalnya pagi ada rapat dadakan.',
-        time: '10:17',
-        is_read: 1,
-      },
-      {
-        id: 'm3',
-        conversation_id: 'conv-1',
-        customer_id: 'cst-1',
-        sender: 'admin',
-        text: 'Tentu bisa Kak Andi! Perubahan alamat makan siang untuk besok kami terima maksimal pukul 19:00 WIB malam ini. Sudah kami catat dan update ke sistem kurir katering ya.',
-        time: '10:19',
-        is_read: 1,
-        ticket: {
-          id: 'TKT-8842',
-          category: 'Ubah Alamat',
-          title: 'Tiket Perubahan Alamat Pengiriman SCBD',
-          details: 'Gedung SCBD Lot 18, Lantai 12 (Rapat). Slot: 11:30 - 13:00 WIB',
-          status: 'Terverifikasi',
-        },
-      },
-      {
-        id: 'm4',
-        conversation_id: 'conv-1',
-        customer_id: 'cst-1',
-        sender: 'customer',
-        text: 'Mantap, terima kasih banyak Kak! Kurirnya tolong ingatkan jangan pakai sendok plastik ya, di kantor sudah ada cutlery.',
-        time: '10:20',
-        is_read: 1,
-      },
-      {
-        id: 'm5',
-        conversation_id: 'conv-1',
-        customer_id: 'cst-1',
-        sender: 'admin',
-        text: 'Siap Kak Andi!, catatan zero-waste (tanpa alat makan plastik) sudah kami tambahkan ke slip pengiriman kurir. Selamat beristirahat dan menikmati menu NutriMeal besok! 🌱',
-        time: '10:21',
-        is_read: 1,
-      },
-    ],
-  },
-  {
-    id: 'conv-2',
-    customer_id: 'cst-2',
-    customer_name: 'Amanda Wijaya',
-    customer_phone: '+62 821-9980-1123',
-    customer_type: 'Korporat / Kantor',
-    last_message: 'Kami butuh tambah 5 box untuk besok',
-    last_time: '09:30',
-    unread_count: 1,
-    is_online: 1,
-    messages: [
-      {
-        id: 'm2-1',
-        conversation_id: 'conv-2',
-        customer_id: 'cst-2',
-        sender: 'customer',
-        text: 'Selamat pagi NutriMeal! Saya dari PT Digita Kreasi Nusa.',
-        time: '09:20',
-        is_read: 1,
-      },
-      {
-        id: 'm2-2',
-        conversation_id: 'conv-2',
-        customer_id: 'cst-2',
-        sender: 'admin',
-        text: 'Selamat pagi Kak Amanda! Ada yang bisa kami bantu untuk pesanan katering kantor?',
-        time: '09:22',
-        is_read: 1,
-      },
-      {
-        id: 'm2-3',
-        conversation_id: 'conv-2',
-        customer_id: 'cst-2',
-        sender: 'customer',
-        text: 'Kami butuh tambah 5 box untuk besok',
-        time: '09:30',
-        is_read: 0,
-      },
-    ],
-  },
-  {
-    id: 'conv-3',
-    customer_id: 'cst-3',
-    customer_name: 'Bambang Prakoso',
-    customer_phone: '+62 813-7720-9944',
-    customer_type: 'Personal',
-    last_message: 'Terima kasih, makanannya enak sekali!',
-    last_time: '08:15',
-    unread_count: 0,
-    is_online: 0,
-    messages: [
-      {
-        id: 'm3-1',
-        conversation_id: 'conv-3',
-        customer_id: 'cst-3',
-        sender: 'customer',
-        text: 'Halo, pesanan saya sudah terima ya.',
-        time: '08:10',
-        is_read: 1,
-      },
-      {
-        id: 'm3-2',
-        conversation_id: 'conv-3',
-        customer_id: 'cst-3',
-        sender: 'admin',
-        text: 'Alhamdulillah! Senang mendengarnya Kak Bambang. Selamat menikmati!',
-        time: '08:12',
-        is_read: 1,
-      },
-      {
-        id: 'm3-3',
-        conversation_id: 'conv-3',
-        customer_id: 'cst-3',
-        sender: 'customer',
-        text: 'Terima kasih, makanannya enak sekali!',
-        time: '08:15',
-        is_read: 1,
-      },
-    ],
-  },
-];
+// In-Memory fallback store (kosong tanpa data dummy)
+let inMemoryConversations = [];
+
+// Tracking status online Admin Dashboard (heartbeat dari Web Admin)
+const ADMIN_ONLINE_TTL_MS = 45000;
+let lastAdminHeartbeatMs = 0;
+
+function pingAdminPresence() {
+  lastAdminHeartbeatMs = Date.now();
+  return {
+    admin_online: true,
+    last_seen_at: new Date(lastAdminHeartbeatMs).toISOString(),
+  };
+}
+
+function isAdminOnline() {
+  return lastAdminHeartbeatMs > 0 && Date.now() - lastAdminHeartbeatMs <= ADMIN_ONLINE_TTL_MS;
+}
 
 const chatModel = {
+  pingAdminPresence,
+  isAdminOnline,
+
   // Ambil semua daftar percakapan (untuk Admin Web)
   async getAllConversations() {
     try {
       const [convRows] = await pool.query(`
-        SELECT * FROM chat_conversations ORDER BY updated_at DESC
+        SELECT cc.*, c.avatar_url AS customer_avatar, c.name AS real_customer_name, c.phone AS real_customer_phone
+        FROM chat_conversations cc
+        LEFT JOIN customers c ON c.id = cc.customer_id
+        ORDER BY cc.updated_at DESC
       `);
 
       if (convRows.length > 0) {
@@ -169,9 +45,9 @@ const chatModel = {
             return {
               id: conv.id,
               customerId: conv.customer_id,
-              customerName: conv.customer_name,
-              customerPhone: conv.customer_phone,
-              customerType: conv.customer_type,
+              customerName: conv.real_customer_name || conv.customer_name,
+              customerPhone: conv.real_customer_phone || conv.customer_phone || '',
+              customerAvatar: conv.customer_avatar || null,
               lastMessage: conv.last_message || '',
               lastTime: conv.last_time || '',
               unreadCount: Number(conv.unread_count || 0),
@@ -230,7 +106,11 @@ const chatModel = {
 
     try {
       const [rows] = await pool.query(
-        `SELECT * FROM chat_conversations WHERE customer_id = ? OR id = ? LIMIT 1`,
+        `SELECT cc.*, c.avatar_url AS customer_avatar, c.name AS real_customer_name, c.phone AS real_customer_phone
+         FROM chat_conversations cc
+         LEFT JOIN customers c ON c.id = cc.customer_id
+         WHERE cc.customer_id = ? OR cc.id = ?
+         LIMIT 1`,
         [cleanCustId, cleanCustId]
       );
 

@@ -269,33 +269,6 @@ export default function AdminPackagesPage() {
       {/* TAB 1: KATALOG PAKET */}
       {activeTab === 'catalog' && (
         <>
-          {/* Summary Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {[
-              { label: 'Total Paket', value: packages.length, color: 'text-slate-900' },
-              {
-                label: 'Paket Personal',
-                value: packages.filter((p) => p.targetAudience === 'Personal').length,
-                color: 'text-emerald-700',
-              },
-              {
-                label: 'Paket Korporat',
-                value: packages.filter((p) => p.targetAudience === 'Korporat / Kantor').length,
-                color: 'text-sky-700',
-              },
-              {
-                label: 'Paket Keluarga',
-                value: packages.filter((p) => p.targetAudience === 'Keluarga').length,
-                color: 'text-amber-700',
-              },
-            ].map((stat) => (
-              <div key={stat.label} className="bg-white rounded-xl border border-slate-200/80 shadow-xs p-3.5">
-                <p className="text-[11px] text-slate-500 font-semibold">{stat.label}</p>
-                <p className={`text-2xl font-black mt-1 ${stat.color}`}>{stat.value}</p>
-              </div>
-            ))}
-          </div>
-
           {loading ? (
             <div className="py-12 text-center text-slate-400 text-xs">Memuat paket katering...</div>
           ) : (
@@ -323,10 +296,6 @@ export default function AdminPackagesPage() {
                           </span>
                         )}
                       </div>
-                      <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <TrendingUp className="w-3 h-3" />
-                        {pkg.percentage}% Penjualan
-                      </span>
                     </div>
 
                     <h3 className="text-base font-bold text-slate-900 mt-2.5">{pkg.name}</h3>
@@ -350,29 +319,7 @@ export default function AdminPackagesPage() {
                           {pkg.subscriberCount ?? 0} Subscriber
                         </span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Total Porsi Terjual:</span>
-                        <span className="font-bold text-slate-900">
-                          {pkg.salesCount.toLocaleString('id-ID')} Porsi
-                        </span>
-                      </div>
                     </div>
-
-                    {pkg.includedMeals.length > 0 && (
-                      <div className="mt-4">
-                        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                          Menu Unggulan Paket:
-                        </span>
-                        <div className="space-y-1">
-                          {pkg.includedMeals.map((mealName, idx) => (
-                            <div key={idx} className="flex items-center gap-2 text-xs text-slate-600">
-                              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>{mealName}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
@@ -597,33 +544,18 @@ export default function AdminPackagesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Durasi Paket *</label>
-                  <select
-                    value={formType}
-                    onChange={(e) => setFormType(e.target.value as PackageType)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 bg-white"
-                  >
-                    <option value="Harian">Harian (Trial)</option>
-                    <option value="Mingguan">Mingguan (5 - 7 Hari)</option>
-                    <option value="Bulanan">Bulanan (30 Hari Lengkap)</option>
-                    <option value="Prasmanan / Event">Prasmanan / Event</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Target Konsumen *</label>
-                  <select
-                    value={formTarget}
-                    onChange={(e) => setFormTarget(e.target.value as TargetAudience)}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 bg-white"
-                  >
-                    <option value="Personal">Personal / Individu</option>
-                    <option value="Korporat / Kantor">Korporat / Kantor</option>
-                    <option value="Keluarga">Keluarga (Family)</option>
-                  </select>
-                </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Durasi Paket *</label>
+                <select
+                  value={formType}
+                  onChange={(e) => setFormType(e.target.value as PackageType)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 bg-white"
+                >
+                  <option value="Harian">Harian (Trial)</option>
+                  <option value="Mingguan">Mingguan (5 - 7 Hari)</option>
+                  <option value="Bulanan">Bulanan (30 Hari Lengkap)</option>
+                  <option value="Prasmanan / Event">Prasmanan / Event</option>
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -697,19 +629,6 @@ export default function AdminPackagesPage() {
                   placeholder="Penjelasan keunggulan nutrisi paket katering..."
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Menu Unggulan (Pisahkan dengan koma)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Grilled Chicken, Pepes Tongkol, Beef Veggie"
-                  value={formMeals}
-                  onChange={(e) => setFormMeals(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800"
                 />
               </div>

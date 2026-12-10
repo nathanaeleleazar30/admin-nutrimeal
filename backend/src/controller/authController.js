@@ -74,6 +74,7 @@ const authController = {
 
         const token = signJwt({
           sub: admin.id,
+          name: admin.name,
           email: admin.email,
           role: admin.role || 'admin',
           type: 'admin',
@@ -257,6 +258,7 @@ const authController = {
 
         const token = signJwt({
           sub: existingAdmin.id,
+          name: existingAdmin.name,
           email: existingAdmin.email,
           role: existingAdmin.role || 'admin',
           type: 'admin',

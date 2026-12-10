@@ -118,9 +118,8 @@ export function StatCards({ stats }: StatCardsProps) {
           </span>
           <span className="text-[11px] text-slate-400">bulan ini</span>
         </div>
-        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-          <span><b className="text-slate-700">{data.personalCustomers}</b> Personal,</span>
-          <span><b className="text-slate-700">{data.corporateCustomers}</b> Korporat/Kantor</span>
+        <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500">
+          Terdaftar &amp; aktif di sistem pelanggan NutriMeal
         </div>
       </div>
 

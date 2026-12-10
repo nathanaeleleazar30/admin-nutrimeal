@@ -4,8 +4,6 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { AdminLayout } from '@/components/layout/admin-layout';
 import {
   ClipboardList,
-  Lock,
-  Unlock,
   CheckCircle2,
   ChefHat,
   Truck,
@@ -77,7 +75,6 @@ export default function SubscriptionQueuePage() {
   const [currentTimeWib, setCurrentTimeWib] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [lockingBatch, setLockingBatch] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchQueue = useCallback(async () => {
@@ -139,34 +136,6 @@ export default function SubscriptionQueuePage() {
     () => filteredItems.length,
     [filteredItems]
   );
-
-  const handleLockSession = async (targetBatch: 'Pagi/Siang' | 'Sore/Malam') => {
-    try {
-      setLockingBatch(targetBatch);
-      setBannerMsg(null);
-      const res = await fetch('/api/subscriptions/daily-queue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: selectedDate, batch: targetBatch }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setBannerMsg({
-          type: 'success',
-          text:
-            json.message ||
-            `Sesi ${targetBatch === 'Pagi/Siang' ? 'Makan Siang' : 'Makan Malam'} berhasil dikunci & Best Seller diterapkan.`,
-        });
-        await fetchQueue();
-      } else {
-        setBannerMsg({ type: 'error', text: json.message || 'Gagal mengunci sesi.' });
-      }
-    } catch {
-      setBannerMsg({ type: 'error', text: 'Terjadi kesalahan koneksi saat mengunci sesi.' });
-    } finally {
-      setLockingBatch(null);
-    }
-  };
 
   const handleUpdateStatus = async (
     selectionId: string,
@@ -259,9 +228,6 @@ export default function SubscriptionQueuePage() {
         return null;
     }
   };
-
-  const lockButtonBatch: 'Pagi/Siang' | 'Sore/Malam' =
-    batchFilter === 'Sore/Malam' ? 'Sore/Malam' : 'Pagi/Siang';
 
   return (
     <AdminLayout>
@@ -358,77 +324,6 @@ export default function SubscriptionQueuePage() {
                 <option value="LOCKED">Terkunci - Siap Masak</option>
               </select>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {batchFilter === 'ALL' ? (
-              <>
-                <button
-                  onClick={() => handleLockSession('Pagi/Siang')}
-                  disabled={lockingBatch !== null}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  {lockingBatch === 'Pagi/Siang'
-                    ? 'Memproses...'
-                    : 'Kunci Siang & Terapkan Best Seller'}
-                </button>
-                <button
-                  onClick={() => handleLockSession('Sore/Malam')}
-                  disabled={lockingBatch !== null}
-                  className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-900 disabled:opacity-60"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  {lockingBatch === 'Sore/Malam'
-                    ? 'Memproses...'
-                    : 'Kunci Malam & Terapkan Best Seller'}
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={() => handleLockSession(lockButtonBatch)}
-                disabled={lockingBatch !== null}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
-              >
-                <Lock className="h-4 w-4" />
-                {lockingBatch
-                  ? 'Mengunci Sesi...'
-                  : 'Kunci Sesi & Terapkan Best Seller'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Cutoff Status Pills */}
-        <div className="flex flex-wrap gap-3">
-          <div
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-              lockStatus.lunch_locked
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
-            }`}
-          >
-            <Sun className="h-4 w-4" />
-            <span>Makan Siang (Cutoff 11:00 WIB):</span>
-            <span className="inline-flex items-center gap-1">
-              {lockStatus.lunch_locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-              {lockStatus.lunch_locked ? 'Terkunci - Siap Masak' : 'Masih Bisa Dipilih'}
-            </span>
-          </div>
-
-          <div
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-              lockStatus.dinner_locked
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
-            }`}
-          >
-            <Moon className="h-4 w-4" />
-            <span>Makan Malam (Cutoff 17:00 WIB):</span>
-            <span className="inline-flex items-center gap-1">
-              {lockStatus.dinner_locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-              {lockStatus.dinner_locked ? 'Terkunci - Siap Masak' : 'Masih Bisa Dipilih'}
-            </span>
           </div>
         </div>
 

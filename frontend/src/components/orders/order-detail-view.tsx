@@ -300,7 +300,7 @@ export function OrderDetailView({ initialOrder }: OrderDetailViewProps) {
                 </label>
                 {!isPaidOrCod && (
                   <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2 font-medium">
-                    Status masak/pengantaran terkunci sampai pembayaran berstatus Lunas atau COD.
+                    Status masak/pengantaran terkunci sampai pembayaran QRIS berstatus Lunas.
                   </p>
                 )}
                 {statusError && (

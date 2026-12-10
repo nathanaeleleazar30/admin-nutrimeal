@@ -12,12 +12,6 @@ export function HeaderBanner({ onPrintReport, onAddOrder }: HeaderBannerProps) {
   return (
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2">
       <div>
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold mb-2 shadow-xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-          <span>OPERASIONAL AKTIF</span>
-          <span className="text-emerald-400 font-normal">•</span>
-          <span className="text-emerald-700 font-normal">Shift Masak & Pengiriman Hari Ini</span>
-        </div>
         <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
           Dashboard Operasional Katering UMKM
         </h1>
