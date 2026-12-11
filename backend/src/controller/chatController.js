@@ -1,4 +1,6 @@
 const chatModel = require('../model/chatModel');
+const adminNotificationModel = require('../model/adminNotificationModel');
+const customerModel = require('../model/customerModel');
 
 const chatController = {
   // GET /api/chat/conversations
@@ -74,6 +76,22 @@ const chatController = {
         customerName,
         customerPhone,
       });
+
+      if (validSender === 'customer') {
+        let senderLabel = (customerName || '').trim();
+        if (!senderLabel && customerId) {
+          try {
+            const cust = await customerModel.findById(customerId);
+            if (cust?.name) senderLabel = cust.name;
+          } catch (_) {}
+        }
+        await adminNotificationModel.create({
+          type: 'chat',
+          title: `Chat Baru dari ${senderLabel || 'Pelanggan'}`,
+          body: text.trim().slice(0, 140),
+          route: '/admin/chat',
+        });
+      }
 
       res.status(201).json({
         success: true,

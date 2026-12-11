@@ -1337,6 +1337,15 @@ function createPaymentModel({
       conn.release();
     }
 
+    if (pool === defaultPool && adminNotification?.create) {
+      await adminNotification.create({
+        type: 'order',
+        title: `Pesanan Baru Masuk #${orderId}`,
+        body: `${customerName} • ${quote.package_name} (Menunggu Pembayaran QRIS)`,
+        route: '/admin/orders',
+      });
+    }
+
     // 4. Panggil Midtrans Core API POST /v2/charge dengan Idempotency-Key
     try {
       const chargeResult = await midtrans.chargeQris({

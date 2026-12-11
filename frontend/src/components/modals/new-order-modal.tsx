@@ -262,6 +262,7 @@ export function NewOrderModal({ isOpen, onClose, onOrderCreated }: NewOrderModal
         onOrderCreated(data.data);
         onClose();
         if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('nutrimeal:refresh-notifications'));
           window.alert(
             data.data.paymentStatus === 'Lunas'
               ? `Pesanan #${data.data.id} berhasil disimpan! Notifikasi "Pesanan telah diterima, terima kasih sudah memesan" telah dikirim ke pelanggan.`

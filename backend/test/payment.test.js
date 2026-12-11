@@ -1452,3 +1452,59 @@ test('orderController sends customer notification when status changes to Dikirim
     notificationService.sendToCustomer = origSendToCustomer;
   }
 });
+
+test('chatController creates admin notification when customer sends a message', async () => {
+  const chatController = require('../src/controller/chatController');
+  const chatModel = require('../src/model/chatModel');
+  const adminNotificationModel = require('../src/model/adminNotificationModel');
+
+  const createdNotifs = [];
+  const origCreateMsg = chatModel.createMessage;
+  const origAdminCreate = adminNotificationModel.create;
+
+  chatModel.createMessage = async (payload) => ({
+    id: 'm-test-1',
+    sender: payload.sender,
+    text: payload.text,
+    time: '08:20',
+  });
+  adminNotificationModel.create = async (payload) => {
+    createdNotifs.push(payload);
+    return { id: 99, ...payload, is_read: false };
+  };
+
+  try {
+    let statusCode = 0;
+    const res = {
+      status(c) {
+        statusCode = c;
+        return this;
+      },
+      json() {
+        return this;
+      },
+    };
+    await chatController.sendMessage(
+      {
+        body: {
+          customerId: 'cst-1',
+          customerName: 'Budi Santoso',
+          sender: 'customer',
+          text: 'Halo kak, pesanan saya jam berapa dikirim?',
+        },
+      },
+      res,
+      (e) => {
+        throw e;
+      }
+    );
+    assert.equal(statusCode, 201);
+    assert.equal(createdNotifs.length, 1);
+    assert.equal(createdNotifs[0].type, 'chat');
+    assert.equal(createdNotifs[0].title, 'Chat Baru dari Budi Santoso');
+    assert.equal(createdNotifs[0].route, '/admin/chat');
+  } finally {
+    chatModel.createMessage = origCreateMsg;
+    adminNotificationModel.create = origAdminCreate;
+  }
+});

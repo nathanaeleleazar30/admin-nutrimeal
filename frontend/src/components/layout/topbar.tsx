@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   Calendar,
   Bell,
@@ -13,11 +13,12 @@ import {
   Layers,
   Menu,
   CheckCheck,
+  MessageSquare,
 } from 'lucide-react';
 
 interface AdminNotificationItem {
   id: number;
-  type: 'order' | 'menu' | 'voucher' | 'package' | 'customer' | 'system';
+  type: 'order' | 'menu' | 'voucher' | 'package' | 'customer' | 'chat' | 'system';
   title: string;
   body: string;
   route: string;
@@ -38,6 +39,7 @@ function formatRelativeTime(isoStr: string): string {
 
 export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [todayLabel, setTodayLabel] = useState('');
@@ -87,8 +89,15 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
   useEffect(() => {
     loadNotifications();
     const timer = setInterval(loadNotifications, 15_000);
-    return () => clearInterval(timer);
-  }, [loadNotifications]);
+    const onRefresh = () => {
+      loadNotifications();
+    };
+    window.addEventListener('nutrimeal:refresh-notifications', onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('nutrimeal:refresh-notifications', onRefresh);
+    };
+  }, [loadNotifications, pathname]);
 
   const markAsRead = async (item: AdminNotificationItem) => {
     if (!item.is_read) {
@@ -191,7 +200,9 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white" />
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
             )}
           </button>
 
@@ -232,6 +243,8 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
                         <UtensilsCrossed className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
                       ) : item.type === 'voucher' ? (
                         <Ticket className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      ) : item.type === 'chat' ? (
+                        <MessageSquare className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                       ) : (
                         <Layers className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                       );
@@ -262,6 +275,16 @@ export function Topbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
                     );
                   })
                 )}
+              </div>
+
+              <div className="pt-2 mt-2 border-t border-slate-100 text-center">
+                <Link
+                  href="/admin/notifications"
+                  onClick={() => setShowNotifications(false)}
+                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline"
+                >
+                  Lihat semua notifikasi →
+                </Link>
               </div>
             </div>
           )}
