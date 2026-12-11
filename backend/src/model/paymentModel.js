@@ -32,11 +32,32 @@ function isValidUuid(value) {
   return typeof value === 'string' && UUID_REGEX.test(value.trim());
 }
 
+function parseVoucherCodes(voucher_code, voucher_codes) {
+  const result = [];
+  const pushFromRaw = (raw) => {
+    if (typeof raw !== 'string') return;
+    for (const part of raw.split(',')) {
+      const code = part.trim().toUpperCase();
+      if (code && !result.includes(code)) {
+        result.push(code);
+      }
+    }
+  };
+  pushFromRaw(voucher_code);
+  if (Array.isArray(voucher_codes)) {
+    for (const vc of voucher_codes) {
+      pushFromRaw(vc);
+    }
+  }
+  return result;
+}
+
 function computeRequestHash({
   customerId,
   items,
   package_id,
   voucher_code,
+  voucher_codes,
   customer_phone,
   customer_address,
 }) {
@@ -63,14 +84,13 @@ function computeRequestHash({
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([meal_id, qty]) => ({ meal_id, qty }));
 
+  const normalizedVouchers = parseVoucherCodes(voucher_code, voucher_codes).sort();
+
   const canonical = JSON.stringify({
     customer_id: String(customerId || '').trim(),
     package_id: pkgId,
     items: normalizedItems,
-    voucher_code:
-      typeof voucher_code === 'string' && voucher_code.trim().length > 0
-        ? voucher_code.trim().toUpperCase()
-        : null,
+    voucher_code: normalizedVouchers.length > 0 ? normalizedVouchers.join(',') : null,
     customer_phone: String(customer_phone || '').trim(),
     customer_address: String(customer_address || '').trim(),
   });
@@ -301,21 +321,28 @@ function createPaymentModel({
       throw createHttpError(400, 'Tidak dapat menggabungkan checkout menu keranjang dan paket langganan sekaligus.');
     }
 
-    const rawVoucherList = [];
-    if (typeof voucher_code === 'string' && voucher_code.trim().length > 0) {
-      rawVoucherList.push(voucher_code.trim().toUpperCase());
-    }
-    if (Array.isArray(voucher_codes)) {
-      for (const vc of voucher_codes) {
-        if (typeof vc === 'string' && vc.trim().length > 0) {
-          const upper = vc.trim().toUpperCase();
-          if (!rawVoucherList.includes(upper)) rawVoucherList.push(upper);
-        }
-      }
-    }
+    const rawVoucherList = parseVoucherCodes(voucher_code, voucher_codes);
     const cleanVoucherCode = rawVoucherList[0] || null;
 
     if (hasPackage) {
+      if (customer_id) {
+        const [activeSubs] = await queryExecutor.query(
+          `SELECT id, package_name, status FROM subscriptions
+           WHERE customer_id = ? AND status IN ('Aktif', 'Dijeda')
+           LIMIT 1`,
+          [String(customer_id).trim()]
+        );
+        if (activeSubs && activeSubs[0]) {
+          const activeSub = activeSubs[0];
+          const statusText = activeSub.status === 'Dijeda' ? 'aktif (sedang dijeda)' : 'aktif';
+          throw createHttpError(
+            409,
+            `Anda sudah memiliki paket langganan ${statusText} (${activeSub.package_name || 'Paket Katering'}).`,
+            { errorCode: 'ACTIVE_SUBSCRIPTION_EXISTS' }
+          );
+        }
+      }
+
       if (rawVoucherList.length > 0) {
         throw createHttpError(400, 'Kode voucher tidak berlaku untuk pembelian paket langganan.');
       }
@@ -545,6 +572,8 @@ function createPaymentModel({
       package: null,
       items: resolvedItems,
       voucher: appliedVoucher,
+      vouchers: appliedVouchers,
+      voucher_codes: appliedVouchers.map((v) => v.code),
       subtotal,
       tax,
       shipping_fee: shippingFee,
@@ -645,10 +674,16 @@ function createPaymentModel({
         const snapshot = safeJsonParse(payment.request_snapshot, {});
 
         // Tambah used_count voucher tepat SEKALI saat settlement
-        if (snapshot.voucher_id) {
+        const usedVoucherIds =
+          Array.isArray(snapshot.voucher_ids) && snapshot.voucher_ids.length > 0
+            ? snapshot.voucher_ids
+            : snapshot.voucher_id
+              ? [snapshot.voucher_id]
+              : [];
+        for (const vId of usedVoucherIds) {
           await conn.query(
             'UPDATE vouchers SET used_count = used_count + 1 WHERE id = ? AND used_count < quota',
-            [snapshot.voucher_id]
+            [vId]
           );
         }
 
@@ -1082,6 +1117,7 @@ function createPaymentModel({
       items: body?.items,
       package_id: body?.package_id,
       voucher_code: body?.voucher_code,
+      voucher_codes: body?.voucher_codes,
       customer_phone: customerPhone,
       customer_address: customerAddress,
     });
@@ -1178,11 +1214,19 @@ function createPaymentModel({
       subscription_schedule: subscriptionSchedule,
       items: quote.items,
       voucher_id: quote.voucher ? quote.voucher.id : null,
-      voucher_code: quote.voucher ? quote.voucher.code : null,
+      voucher_ids: Array.isArray(quote.vouchers) ? quote.vouchers.map((v) => v.id) : [],
+      voucher_code:
+        Array.isArray(quote.voucher_codes) && quote.voucher_codes.length > 0
+          ? quote.voucher_codes.join(', ')
+          : quote.voucher
+            ? quote.voucher.code
+            : null,
+      voucher_codes: quote.voucher_codes || [],
       breakdown: {
         subtotal: quote.subtotal,
         tax: quote.tax,
         shipping_fee: quote.shipping_fee,
+        distance_km: quote.distance_km ?? null,
         discount: quote.discount,
         total: quote.total,
       },

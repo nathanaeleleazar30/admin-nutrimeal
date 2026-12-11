@@ -2,6 +2,49 @@ const orderModel = require('../model/orderModel');
 const adminNotificationModel = require('../model/adminNotificationModel');
 const { getCheckoutSlotsStatus, validateCheckoutWindow } = require('../lib/checkoutSchedule');
 
+async function notifyOrderStatusChange(order, previousStatus) {
+  if (!order || !order.status || order.status === previousStatus) return;
+  if (!['Dikirim', 'Selesai'].includes(order.status)) return;
+
+  try {
+    let targetCustomerId = order.customer_id || null;
+    if (!targetCustomerId && order.customer_phone) {
+      const customerModel = require('../model/customerModel');
+      const matchedCust = await customerModel.findByPhone(order.customer_phone);
+      if (matchedCust) targetCustomerId = matchedCust.id;
+    }
+    if (!targetCustomerId) return;
+
+    const orderCode =
+      order.order_code ||
+      (String(order.id || '').startsWith('#') ? String(order.id) : `#${order.id}`);
+
+    const isCompleted = order.status === 'Selesai';
+    const title = isCompleted
+      ? `Pesanan Telah Sampai (${orderCode})`
+      : `Pesanan Sedang Dikirim (${orderCode})`;
+    const body = isCompleted
+      ? 'Pesanan Anda sudah sampai di tujuan. Selamat menikmati hidangan sehat NutriMeal!'
+      : 'Pesanan Anda sedang dalam perjalanan bersama kurir NutriMeal. Mohon ditunggu ya!';
+
+    const notificationService = require('../lib/notificationService');
+    await notificationService.sendToCustomer({
+      customerId: targetCustomerId,
+      type: 'pesanan',
+      orderId: orderCode,
+      title,
+      body,
+      route: '/riwayat-pesanan',
+      data: {
+        type: 'pesanan',
+        order_id: orderCode,
+        status: order.status,
+        route: '/riwayat-pesanan',
+      },
+    });
+  } catch (_) {}
+}
+
 const orderController = {
   // GET /api/orders/checkout-slots
   async getCheckoutSlots(req, res) {
@@ -189,6 +232,14 @@ const orderController = {
         });
       }
 
+      const existing = await orderModel.getById(id);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: `Pesanan dengan ID ${id} tidak ditemukan`,
+        });
+      }
+
       const updated = await orderModel.updateStatus(id, status);
       if (!updated) {
         return res.status(404).json({
@@ -196,6 +247,9 @@ const orderController = {
           message: `Pesanan dengan ID ${id} tidak ditemukan`,
         });
       }
+
+      await notifyOrderStatusChange(updated, existing.status);
+
       res.status(200).json({
         success: true,
         message: `Status pesanan berhasil diubah menjadi ${status}`,
@@ -229,6 +283,14 @@ const orderController = {
           });
         }
       }
+      const existing = await orderModel.getById(id);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: `Pesanan dengan ID ${id} tidak ditemukan`,
+        });
+      }
+
       const updated = await orderModel.update(id, req.body);
       if (!updated) {
         return res.status(404).json({
@@ -236,6 +298,9 @@ const orderController = {
           message: `Pesanan dengan ID ${id} tidak ditemukan`,
         });
       }
+
+      await notifyOrderStatusChange(updated, existing.status);
+
       res.status(200).json({
         success: true,
         message: 'Data pesanan berhasil diperbarui',

@@ -128,6 +128,13 @@ function createMockDbState({ simulateDuplicateInsert = false } = {}) {
   async function runQuery(sql, params = []) {
     const clean = sql.replace(/\s+/g, ' ').trim();
 
+    if (clean.startsWith('SELECT id, package_name, status FROM subscriptions WHERE customer_id = ?')) {
+      return [
+        subscriptions.filter(
+          (s) => s.customer_id === params[0] && ['Aktif', 'Dijeda'].includes(s.status)
+        ),
+      ];
+    }
     if (clean.startsWith('SELECT * FROM packages WHERE id = ?')) {
       return [packages.filter((p) => p.id === params[0])];
     }
@@ -344,7 +351,13 @@ function createMockDbState({ simulateDuplicateInsert = false } = {}) {
       return [{ affectedRows: v ? 1 : 0 }];
     }
     if (clean.startsWith('INSERT INTO subscriptions')) {
-      subscriptions.push({ id: params[0], customer_id: params[1], package_name: params[4], total_days: params[10] });
+      subscriptions.push({
+        id: params[0],
+        customer_id: params[1],
+        package_name: params[4],
+        total_days: params[10],
+        status: 'Aktif',
+      });
       return [{ affectedRows: 1 }];
     }
 
@@ -1090,4 +1103,352 @@ test('dynamic Haversine shipping fee from UB Vokasi Dieng and phone normalizatio
   assert.equal(customerModel.normalizePhoneNumber('6285736292760'), '085736292760');
   assert.equal(customerModel.normalizePhoneNumber('85736292760'), '085736292760');
   assert.equal(customerModel.normalizePhoneNumber('085736292760'), '085736292760');
+});
+
+test('comma-separated voucher_code parses multiple vouchers in quote, QRIS, and used_count increment', async () => {
+  const { pool, vouchers } = createMockDbState();
+  const midtrans = {
+    async chargeQris(payload) {
+      return {
+        isPending202: false,
+        statusCode: '201',
+        transactionId: 'tx-multi-1',
+        orderId: payload.orderId,
+        grossAmount: payload.grossAmount,
+        transactionStatus: 'pending',
+        qrString: '000201010212MOCKQR',
+        qrUrl: 'https://api.sandbox.midtrans.com/v2/qris/mock/qr-code',
+        expiryTime: new Date(Date.now() + 15 * 60 * 1000),
+        rawResponse: { status_code: '201' },
+      };
+    },
+  };
+  const wibMorning = new Date(Date.UTC(2026, 11, 11, 9 - 7, 0, 0));
+  const model = createPaymentModel({ pool, midtrans, getNow: () => wibMorning });
+
+  const quote = await model.calculateQuote({
+    items: [{ meal_id: 'meal-1', qty: 2 }], // subtotal 90.000, shipping 10.000
+    voucher_code: 'GRATISONGKIR, DISKON10',
+  });
+  // DISKON10 = 10% * 90.000 = 9.000, GRATISONGKIR = 10.000 -> total discount = 19.000, total = 81.000
+  assert.deepEqual(quote.voucher_codes, ['GRATISONGKIR', 'DISKON10']);
+  assert.equal(quote.discount, 19000);
+  assert.equal(quote.total, 81000);
+
+  const created = await model.createQrisPayment({
+    customerId: 'cst-a',
+    body: {
+      idempotency_key: crypto.randomUUID(),
+      items: [{ meal_id: 'meal-1', qty: 2 }],
+      voucher_code: 'GRATISONGKIR, DISKON10',
+      customer_phone: '081234567890',
+      customer_address: 'Jl. Veteran No. 1 Malang',
+      delivery_batch: 'Pagi/Siang',
+    },
+  });
+  assert.equal(created.amount, 81000);
+  assert.equal(created.discount, 19000);
+  assert.equal(created.voucher_code, 'GRATISONGKIR, DISKON10');
+  assert.ok(created.qr_string);
+
+  const beforeShip = vouchers.find((v) => v.code === 'GRATISONGKIR').used_count;
+  const beforeDisc = vouchers.find((v) => v.code === 'DISKON10').used_count;
+  await model.syncPaymentStatus({
+    paymentId: created.payment_id,
+    midtransData: {
+      transaction_status: 'settlement',
+      gross_amount: '81000',
+      transaction_id: 'tx-multi-1',
+    },
+  });
+  assert.equal(vouchers.find((v) => v.code === 'GRATISONGKIR').used_count, beforeShip + 1);
+  assert.equal(vouchers.find((v) => v.code === 'DISKON10').used_count, beforeDisc + 1);
+});
+
+test('prevents duplicate subscription purchase (409) in quote and QRIS when Aktif or Dijeda', async () => {
+  const state = createMockDbState();
+  state.subscriptions.push({
+    id: 'SUB-ACTIVE-1',
+    customer_id: 'cst-a',
+    package_name: 'Paket Bulanan Lengkap',
+    status: 'Aktif',
+  });
+  state.subscriptions.push({
+    id: 'SUB-PAUSED-2',
+    customer_id: 'cst-b',
+    package_name: 'Paket Sehat Diet Mingguan',
+    status: 'Dijeda',
+  });
+
+  const model = createPaymentModel({ pool: state.pool });
+  const { createPaymentController } = require('../src/controller/paymentController');
+  const paymentController = createPaymentController({ model });
+
+  await assert.rejects(
+    () => model.calculateQuote({ package_id: 'pkg-1', customer_id: 'cst-a' }),
+    (err) => err.statusCode === 409 && err.errorCode === 'ACTIVE_SUBSCRIPTION_EXISTS'
+  );
+
+  await assert.rejects(
+    () =>
+      model.createQrisPayment({
+        customerId: 'cst-b',
+        body: {
+          idempotency_key: crypto.randomUUID(),
+          package_id: 'pkg-1',
+          customer_phone: '081234567890',
+          customer_address: 'Jl. Veteran No. 1 Malang',
+        },
+      }),
+    (err) => err.statusCode === 409 && err.errorCode === 'ACTIVE_SUBSCRIPTION_EXISTS'
+  );
+
+  // HTTP 409 via paymentController.quote
+  const req = {
+    customerId: 'cst-a',
+    body: { package_id: 'pkg-1' },
+  };
+  let statusOut = 0;
+  let jsonOut = null;
+  const res = {
+    status(code) {
+      statusOut = code;
+      return this;
+    },
+    json(payload) {
+      jsonOut = payload;
+      return this;
+    },
+  };
+  await paymentController.quote(req, res, (e) => {
+    throw e;
+  });
+  assert.equal(statusOut, 409);
+  assert.equal(jsonOut.success, false);
+  assert.equal(jsonOut.code, 'ACTIVE_SUBSCRIPTION_EXISTS');
+});
+
+test('orderModel.enrichOrders returns complete Shopee-style order fields for QRIS and manual Admin orders', async () => {
+  const orderModel = require('../src/model/orderModel');
+  const mockDb = {
+    async query(sql) {
+      const clean = sql.replace(/\s+/g, ' ').trim();
+      if (clean.includes('FROM payments')) {
+        return [
+          [
+            {
+              order_id: 'ORD-QRIS-1',
+              payment_tx_status: 'paid',
+              gross_amount: 81000,
+              request_snapshot: JSON.stringify({
+                voucher_code: 'GRATISONGKIR, DISKON10',
+                breakdown: {
+                  subtotal: 90000,
+                  shipping_fee: 10000,
+                  distance_km: 4.5,
+                  discount: 19000,
+                  total: 81000,
+                },
+                delivery: {
+                  address_detail: 'Gerbang hijau',
+                },
+                items: [
+                  {
+                    meal_id: 'meal-1',
+                    name: 'Grilled Chicken Rice Bowl',
+                    unit_price: 45000,
+                    qty: 2,
+                    line_total: 90000,
+                    image_url: '/uploads/chicken.jpg',
+                  },
+                ],
+              }),
+            },
+          ],
+        ];
+      }
+      if (clean.includes('FROM meals')) {
+        return [
+          [
+            {
+              id: 'meal-1',
+              name: 'Grilled Chicken Rice Bowl',
+              price: 45000,
+              image_url: '/uploads/chicken.jpg',
+            },
+          ],
+        ];
+      }
+      return [[]];
+    },
+  };
+
+  const rows = [
+    {
+      id: 'ORD-QRIS-1',
+      customer_id: 'cst-a',
+      customer_address: 'Jl. Candi Penataran 43',
+      delivery_batch: 'Pagi/Siang',
+      delivery_schedule: '12:00 - 13:00 WIB',
+      status: 'Diterima',
+      payment_status: 'Lunas',
+      payment_method: 'QRIS',
+      total_price: 81000,
+      portions_count: 2,
+      kitchen_notes: 'Kurangi sambal',
+      created_at: '2026-12-11T00:00:00.000Z',
+    },
+    {
+      id: 'ORD-ADMIN-1',
+      customer_id: 'cst-a',
+      customer_address: 'Jl. Soekarno Hatta',
+      delivery_batch: 'Sore/Malam',
+      delivery_schedule: '18:00 - 19:00 WIB',
+      package_name: 'Grilled Chicken Rice Bowl',
+      menu_name: 'Grilled Chicken Rice Bowl',
+      status: 'Diterima',
+      payment_status: 'Lunas',
+      payment_method: 'QRIS',
+      total_price: 90000,
+      portions_count: 2,
+      courier_notes: 'Titip satpam',
+      created_at: '2026-12-11T01:00:00.000Z',
+    },
+  ];
+
+  const enriched = await orderModel.enrichOrders(rows, mockDb);
+  assert.equal(enriched.length, 2);
+
+  const qrisOrder = enriched[0];
+  assert.equal(qrisOrder.order_code, '#ORD-QRIS-1');
+  assert.equal(qrisOrder.delivery_address, 'Jl. Candi Penataran 43');
+  assert.equal(qrisOrder.notes, 'Kurangi sambal');
+  assert.equal(qrisOrder.subtotal, 90000);
+  assert.equal(qrisOrder.shipping_fee, 10000);
+  assert.equal(qrisOrder.distance_km, 4.5);
+  assert.equal(qrisOrder.discount, 19000);
+  assert.equal(qrisOrder.voucher_code, 'GRATISONGKIR, DISKON10');
+  assert.equal(qrisOrder.total_price, 81000);
+  assert.deepEqual(qrisOrder.items, [
+    {
+      meal_id: 'meal-1',
+      menu_name: 'Grilled Chicken Rice Bowl',
+      image_url: '/uploads/chicken.jpg',
+      quantity: 2,
+      unit_price: 45000,
+      line_total: 90000,
+    },
+  ]);
+
+  const adminOrder = enriched[1];
+  assert.equal(adminOrder.order_code, '#ORD-ADMIN-1');
+  assert.equal(adminOrder.delivery_address, 'Jl. Soekarno Hatta');
+  assert.equal(adminOrder.notes, 'Titip satpam');
+  assert.equal(adminOrder.subtotal, 90000);
+  assert.equal(adminOrder.shipping_fee, 0);
+  assert.equal(adminOrder.distance_km, null);
+  assert.equal(adminOrder.discount, 0);
+  assert.equal(adminOrder.voucher_code, null);
+  assert.equal(adminOrder.total_price, 90000);
+  assert.deepEqual(adminOrder.items, [
+    {
+      meal_id: 'meal-1',
+      menu_name: 'Grilled Chicken Rice Bowl',
+      image_url: '/uploads/chicken.jpg',
+      quantity: 2,
+      unit_price: 45000,
+      line_total: 90000,
+    },
+  ]);
+});
+
+test('orderController sends customer notification when status changes to Dikirim or Selesai', async () => {
+  const orderModel = require('../src/model/orderModel');
+  const notificationService = require('../src/lib/notificationService');
+
+  const sentNotifications = [];
+  const origGetById = orderModel.getById;
+  const origUpdateStatus = orderModel.updateStatus;
+  const origSendToCustomer = notificationService.sendToCustomer;
+
+  let currentOrder = {
+    id: 'ORD-NOTIF-1',
+    order_code: '#ORD-NOTIF-1',
+    customer_id: 'cst-notif-1',
+    customer_phone: '081234567890',
+    payment_status: 'Lunas',
+    status: 'Diproses',
+  };
+
+  orderModel.getById = async () => ({ ...currentOrder });
+  orderModel.updateStatus = async (_id, nextStatus) => {
+    currentOrder = { ...currentOrder, status: nextStatus };
+    return { ...currentOrder };
+  };
+  notificationService.sendToCustomer = async (payload) => {
+    sentNotifications.push(payload);
+    return { success: true, notificationId: sentNotifications.length, pushSent: false, hasToken: false };
+  };
+
+  const makeStatusReqRes = (statusVal) => {
+    let codeOut = 0;
+    let bodyOut = null;
+    return {
+      req: { params: { id: 'ORD-NOTIF-1' }, body: { status: statusVal } },
+      res: {
+        status(code) {
+          codeOut = code;
+          return this;
+        },
+        json(payload) {
+          bodyOut = payload;
+          return this;
+        },
+      },
+      getResult: () => ({ codeOut, bodyOut }),
+    };
+  };
+
+  try {
+    const r1 = makeStatusReqRes('Dikirim');
+    await orderController.updateStatus(r1.req, r1.res, (e) => {
+      throw e;
+    });
+    assert.equal(r1.getResult().codeOut, 200);
+    assert.equal(sentNotifications.length, 1);
+    assert.equal(sentNotifications[0].customerId, 'cst-notif-1');
+    assert.equal(sentNotifications[0].type, 'pesanan');
+    assert.equal(sentNotifications[0].orderId, '#ORD-NOTIF-1');
+    assert.equal(sentNotifications[0].title, 'Pesanan Sedang Dikirim (#ORD-NOTIF-1)');
+    assert.equal(sentNotifications[0].route, '/riwayat-pesanan');
+    assert.deepEqual(sentNotifications[0].data, {
+      type: 'pesanan',
+      order_id: '#ORD-NOTIF-1',
+      status: 'Dikirim',
+      route: '/riwayat-pesanan',
+    });
+
+    const r2 = makeStatusReqRes('Selesai');
+    await orderController.updateStatus(r2.req, r2.res, (e) => {
+      throw e;
+    });
+    assert.equal(r2.getResult().codeOut, 200);
+    assert.equal(sentNotifications.length, 2);
+    assert.equal(sentNotifications[1].title, 'Pesanan Telah Sampai (#ORD-NOTIF-1)');
+    assert.equal(
+      sentNotifications[1].body,
+      'Pesanan Anda sudah sampai di tujuan. Selamat menikmati hidangan sehat NutriMeal!'
+    );
+    assert.equal(sentNotifications[1].route, '/riwayat-pesanan');
+    assert.deepEqual(sentNotifications[1].data, {
+      type: 'pesanan',
+      order_id: '#ORD-NOTIF-1',
+      status: 'Selesai',
+      route: '/riwayat-pesanan',
+    });
+  } finally {
+    orderModel.getById = origGetById;
+    orderModel.updateStatus = origUpdateStatus;
+    notificationService.sendToCustomer = origSendToCustomer;
+  }
 });

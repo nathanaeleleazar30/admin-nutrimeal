@@ -1,4 +1,4 @@
-﻿const path = require('node:path');
+const path = require('node:path');
 const fs = require('node:fs');
 const pool = require('./db');
 
@@ -41,7 +41,15 @@ const notificationService = {
   /**
    * Kirim push notification ke pelanggan spesifik dan simpan riwayat di database
    */
-  async sendToCustomer({ customerId, title, body, route = '/notifikasi', type = 'pesanan' }) {
+  async sendToCustomer({
+    customerId,
+    title,
+    body,
+    route = '/notifikasi',
+    type = 'pesanan',
+    orderId = null,
+    data = {},
+  }) {
     if (!customerId || !title || !body) {
       throw new Error('customerId, title, dan body wajib diisi.');
     }
@@ -50,13 +58,33 @@ const notificationService = {
     let insertedId = null;
     try {
       const insertSql = `
-        INSERT INTO notifications (customer_id, title, body, type, route, is_read, created_at)
-        VALUES (?, ?, ?, ?, ?, FALSE, NOW())
+        INSERT INTO notifications (customer_id, title, body, type, route, order_id, is_read, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, FALSE, NOW())
       `;
-      const [res] = await pool.query(insertSql, [customerId, title, body, type, route]);
+      const [res] = await pool.query(insertSql, [
+        customerId,
+        title,
+        body,
+        type,
+        route,
+        orderId || null,
+      ]);
       insertedId = res.insertId;
     } catch (dbErr) {
-      console.error('⚠️ [NotificationService] Gagal simpan ke DB notifications:', dbErr.message);
+      if (dbErr && dbErr.code === 'ER_BAD_FIELD_ERROR') {
+        try {
+          const fallbackSql = `
+            INSERT INTO notifications (customer_id, title, body, type, route, is_read, created_at)
+            VALUES (?, ?, ?, ?, ?, FALSE, NOW())
+          `;
+          const [res] = await pool.query(fallbackSql, [customerId, title, body, type, route]);
+          insertedId = res.insertId;
+        } catch (fallbackErr) {
+          console.error('⚠️ [NotificationService] Gagal simpan ke DB notifications:', fallbackErr.message);
+        }
+      } else {
+        console.error('⚠️ [NotificationService] Gagal simpan ke DB notifications:', dbErr.message);
+      }
     }
 
     // 2. Ambil token FCM pelanggan dari database
@@ -82,6 +110,12 @@ const notificationService = {
             route: String(route),
             type: String(type),
             customerId: String(customerId),
+            ...(orderId ? { order_id: String(orderId) } : {}),
+            ...Object.fromEntries(
+              Object.entries(data || {})
+                .filter(([, v]) => v !== undefined && v !== null)
+                .map(([k, v]) => [k, String(v)])
+            ),
           },
           android: {
             priority: 'high',
