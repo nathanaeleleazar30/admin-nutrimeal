@@ -1,12 +1,12 @@
 /**
  * Aturan jam batas checkout & jadwal hari menu katering NutriMeal (WIB / UTC+7):
- * - Makan Siang (Pagi/Siang): checkout 00:00 - 11:00 WIB, antar 12:00 - 13:00 WIB
+ * - Makan Siang (Pagi/Siang): checkout 00:00 - 13:00 WIB, antar 12:00 - 13:00 WIB
  * - Makan Malam (Sore/Malam): checkout 13:00 - 17:00 WIB, antar 18:00 - 19:00 WIB
  * - Jadwal menu operasional default: Senin - Jumat
  */
 
 const LUNCH_START_MIN = 0; // 00:00 WIB
-const LUNCH_END_MIN = 11 * 60; // 11:00 WIB
+const LUNCH_END_MIN = 13 * 60; // 13:00 WIB
 const DINNER_START_MIN = 13 * 60; // 13:00 WIB
 const DINNER_END_MIN = 17 * 60; // 17:00 WIB
 
@@ -106,8 +106,8 @@ function getMealOrderAvailability(meal, now = new Date()) {
   const isDinner = batch === 'Sore/Malam';
   const startMin = isDinner ? DINNER_START_MIN : LUNCH_START_MIN;
   const endMin = isDinner ? DINNER_END_MIN : LUNCH_END_MIN;
-  const checkoutWindow = isDinner ? '13:00 - 17:00 WIB' : '00:00 - 11:00 WIB';
-  const cutoffWindow = isDinner ? '13:00–17:00 WIB' : '00:00–11:00 WIB';
+  const checkoutWindow = isDinner ? '13:00 - 17:00 WIB' : '00:00 - 13:00 WIB';
+  const cutoffWindow = isDinner ? '13:00–17:00 WIB' : '00:00–13:00 WIB';
   const deliveryWindow = isDinner ? '18:00 - 19:00 WIB' : '12:00 - 13:00 WIB';
   const sessionLabel = isDinner ? 'Makan Malam' : 'Makan Siang';
 
@@ -234,8 +234,8 @@ function getCheckoutSlotsStatus(now = new Date()) {
       'Pagi/Siang': {
         label: 'Makan Siang',
         is_open: lunchOpen,
-        checkout_window: '00:00 - 11:00 WIB',
-        cutoff_window: '00:00–11:00 WIB',
+        checkout_window: '00:00 - 13:00 WIB',
+        cutoff_window: '00:00–13:00 WIB',
         delivery_window: '12:00 - 13:00 WIB',
       },
       'Sore/Malam': {
@@ -277,7 +277,7 @@ function validateCheckoutWindow({ deliveryBatch, deliverySchedule, items, now = 
   if (batch === 'Pagi/Siang') {
     if (minutesOfDay < LUNCH_START_MIN || minutesOfDay > LUNCH_END_MIN) {
       const err = new Error(
-        `Batas waktu checkout menu Makan Siang adalah pukul 00:00 - 11:00 WIB (saat ini ${timeLabel}).`
+        `Batas waktu checkout menu Makan Siang adalah pukul 00:00 - 13:00 WIB (saat ini ${timeLabel}).`
       );
       err.statusCode = 400;
       err.errorCode = 'CHECKOUT_WINDOW_CLOSED';
