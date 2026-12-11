@@ -1,10 +1,11 @@
-const paymentModel = require('../model/paymentModel');
+const defaultPaymentModel = require('../model/paymentModel');
 
-const paymentController = {
+function createPaymentController({ model = defaultPaymentModel } = {}) {
+  return {
   // POST /api/payments/quote
   async quote(req, res, next) {
     try {
-      const result = await paymentModel.calculateQuote({
+      const result = await model.calculateQuote({
         items: req.body?.items,
         package_id: req.body?.package_id,
         voucher_code: req.body?.voucher_code,
@@ -13,6 +14,8 @@ const paymentController = {
         longitude: req.body?.longitude,
         distance_km: req.body?.distance_km,
         shipping_fee: req.body?.shipping_fee,
+        customer_id: req.customerId || req.body?.customer_id,
+        customer_address: req.body?.customer_address,
       });
 
       return res.status(200).json({
@@ -27,11 +30,24 @@ const paymentController = {
           distance_km: result.distance_km ?? null,
           discount: result.discount,
           total: result.total,
-          voucher_code: result.voucher ? result.voucher.code : null,
+          voucher_code:
+            Array.isArray(result.voucher_codes) && result.voucher_codes.length > 0
+              ? result.voucher_codes.join(', ')
+              : result.voucher
+                ? result.voucher.code
+                : null,
+          voucher_codes: result.voucher_codes || [],
           items: result.items,
         },
       });
     } catch (error) {
+      if (error.errorCode || error.statusCode) {
+        return res.status(error.statusCode || 400).json({
+          success: false,
+          code: error.errorCode || undefined,
+          message: error.message,
+        });
+      }
       next(error);
     }
   },
@@ -39,7 +55,7 @@ const paymentController = {
   // POST /api/payments/qris
   async createQris(req, res, next) {
     try {
-      const data = await paymentModel.createQrisPayment({
+      const data = await model.createQrisPayment({
         customerId: req.customerId,
         body: req.body || {},
       });
@@ -66,7 +82,7 @@ const paymentController = {
   // GET /api/payments/active
   async getActive(req, res, next) {
     try {
-      const data = await paymentModel.getActivePayment(req.customerId);
+      const data = await model.getActivePayment(req.customerId);
       return res.status(200).json({
         success: true,
         data,
@@ -79,7 +95,7 @@ const paymentController = {
   // GET /api/payments/:id
   async getById(req, res, next) {
     try {
-      const data = await paymentModel.getPaymentById({
+      const data = await model.getPaymentById({
         paymentId: req.params.id,
         customerId: req.customerId,
       });
@@ -95,7 +111,7 @@ const paymentController = {
   // POST /api/payments/:id/cancel
   async cancel(req, res, next) {
     try {
-      const data = await paymentModel.cancelPayment({
+      const data = await model.cancelPayment({
         paymentId: req.params.id,
         customerId: req.customerId,
       });
@@ -126,7 +142,7 @@ const paymentController = {
           message: 'Simulasi pembayaran hanya tersedia pada mode Sandbox.',
         });
       }
-      const data = await paymentModel.simulatePaymentPaid({
+      const data = await model.simulatePaymentPaid({
         paymentId: req.params.id,
         customerId: req.customerId,
       });
@@ -143,7 +159,7 @@ const paymentController = {
   // POST /api/payments/notification (Midtrans Webhook)
   async webhook(req, res, next) {
     try {
-      const data = await paymentModel.handleWebhookNotification(req.body || {});
+      const data = await model.handleWebhookNotification(req.body || {});
       return res.status(200).json({
         success: true,
         message: 'Notifikasi pembayaran diproses.',
@@ -153,6 +169,11 @@ const paymentController = {
       next(error);
     }
   },
-};
+  };
+}
 
-module.exports = paymentController;
+const paymentController = createPaymentController();
+module.exports = {
+  ...paymentController,
+  createPaymentController,
+};
