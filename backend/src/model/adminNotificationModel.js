@@ -60,6 +60,14 @@ const adminNotificationModel = {
     );
     return result.affectedRows;
   },
+
+  async deleteById(id) {
+    const [result] = await pool.query(
+      'DELETE FROM admin_notifications WHERE id = ?',
+      [id]
+    );
+    return result.affectedRows > 0;
+  },
 };
 
 module.exports = adminNotificationModel;

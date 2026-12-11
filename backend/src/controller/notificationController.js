@@ -51,6 +51,26 @@ const notificationController = {
     }
   },
 
+  // DELETE /api/notifications/admin/:id
+  async deleteAdminNotification(req, res, next) {
+    try {
+      const { id } = req.params;
+      const ok = await adminNotificationModel.deleteById(id);
+      if (!ok) {
+        return res.status(404).json({
+          success: false,
+          message: `Notifikasi admin dengan ID ${id} tidak ditemukan.`,
+        });
+      }
+      res.status(200).json({
+        success: true,
+        message: 'Notifikasi admin berhasil dihapus.',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
   // GET /api/notifications?customerId=...
   async getByCustomer(req, res, next) {
     try {

@@ -137,6 +137,7 @@ export default function AdminVouchersPage() {
         const data = await res.json();
         if (data.success) {
           setVouchers((prev) => [data.data, ...prev]);
+          window.dispatchEvent(new Event('nutrimeal:refresh-notifications'));
         }
       }
       setIsModalOpen(false);
