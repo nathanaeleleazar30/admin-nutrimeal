@@ -362,7 +362,8 @@ const customerModel = {
           active_subscription = ?,
           allergies = ?,
           dietary_goals = ?,
-          target_calories = ?
+          target_calories = ?,
+          fcm_token = ?
       WHERE id = ?
     `;
     const nextIsVerified =
@@ -374,6 +375,10 @@ const customerModel = {
       data.phone !== undefined
         ? normalizePhoneNumber(data.phone) || null
         : normalizePhoneNumber(existing.phone) || null;
+    const nextFcmToken =
+      data.fcm_token !== undefined
+        ? (data.fcm_token && String(data.fcm_token).trim() ? String(data.fcm_token).trim() : null)
+        : (existing.fcm_token || null);
     const params = [
       data.name !== undefined ? data.name : existing.name,
       data.email !== undefined ? String(data.email).toLowerCase().trim() : existing.email,
@@ -388,6 +393,7 @@ const customerModel = {
       allergiesStr,
       dietaryStr,
       data.target_calories !== undefined ? Number(data.target_calories) : existing.target_calories,
+      nextFcmToken,
       id,
     ];
 

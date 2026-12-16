@@ -6,11 +6,39 @@ let firebaseAdmin = null;
 let isFirebaseReady = false;
 
 // Inisialisasi Firebase Admin secara aman (tidak akan crash jika credentials belum diisi)
+function parseServiceAccountFromEnv(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = trimmed.startsWith('{')
+      ? JSON.parse(trimmed)
+      : JSON.parse(Buffer.from(trimmed, 'base64').toString('utf8'));
+    if (parsed && parsed.private_key && parsed.client_email) {
+      parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
+      return parsed;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 try {
   const admin = require('firebase-admin');
   const serviceAccountPath = process.env.FIREBASE_CREDENTIALS_PATH || path.join(__dirname, '..', '..', 'serviceAccountKey.json');
+  const envServiceAccount =
+    parseServiceAccountFromEnv(process.env.FIREBASE_SERVICE_ACCOUNT_JSON) ||
+    parseServiceAccountFromEnv(process.env.FIREBASE_CONFIG);
 
-  if (fs.existsSync(serviceAccountPath)) {
+  if (envServiceAccount) {
+    admin.initializeApp({
+      credential: admin.credential.cert(envServiceAccount),
+    });
+    firebaseAdmin = admin;
+    isFirebaseReady = true;
+    console.log('✅ [Firebase Admin] Diinisialisasi dari FIREBASE_SERVICE_ACCOUNT_JSON / FIREBASE_CONFIG.');
+  } else if (fs.existsSync(serviceAccountPath)) {
     const serviceAccount = require(serviceAccountPath);
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
@@ -24,7 +52,7 @@ try {
     isFirebaseReady = true;
     console.log('✅ [Firebase Admin] Diinisialisasi dari Environment Variables.');
   } else {
-    console.log('ℹ️ [Firebase Admin] serviceAccountKey.json belum ditemukan di folder backend. Push notification ke FCM akan di-mock dan tetap dicatat di tabel MySQL.');
+    console.log('ℹ️ [Firebase Admin] serviceAccountKey.json / FIREBASE_SERVICE_ACCOUNT_JSON belum ditemukan. Push notification ke FCM akan di-mock dan tetap dicatat di tabel MySQL.');
   }
 } catch (err) {
   console.log(`ℹ️ [Firebase Admin] Status: ${err.message}. Backend tetap berjalan normal.`);
