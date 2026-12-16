@@ -51,9 +51,9 @@ function getBatchWindowInfo(batch) {
   }
   return {
     label: 'Makan Siang',
-    cutoff_hour: 11,
+    cutoff_hour: 13,
     cutoff_minute: 0,
-    cutoff_window: '00:00–11:00 WIB',
+    cutoff_window: '00:00–13:00 WIB',
     delivery_window: '12:00 - 13:00 WIB',
   };
 }
