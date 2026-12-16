@@ -275,11 +275,11 @@ export async function GET() {
       availablePackages: packages.length,
     };
 
-    // 1. Mingguan (Senin - Minggu pada minggu WIB berjalan secara real-time)
+    // 1. Mingguan (Hanya hari operasional Senin - Jumat pada minggu WIB berjalan secara real-time)
     const mondayInfo = addWibDays(nowWib.ymd, -nowWib.monDayIdx);
     const weeklyBuckets: any[] = [];
     const weeklyMap = new Map<string, any>();
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       const d = addWibDays(mondayInfo.ymd, i);
       const isToday = d.ymd === nowWib.ymd;
       const bucket = {

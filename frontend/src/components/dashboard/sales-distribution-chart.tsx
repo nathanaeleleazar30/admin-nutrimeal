@@ -110,9 +110,18 @@ export function SalesDistributionChart() {
     }> = [];
 
     if (selectedPeriod === 'Hari') {
-      // 7 hari terakhir (termasuk hari ini)
-      for (let i = 6; i >= 0; i -= 1) {
-        const d = new Date(nowWib.getTime() - i * 24 * 3600 * 1000);
+      // 5 hari operasional terakhir (Senin - Jumat, mengecualikan Sabtu & Minggu)
+      const weekdayDates: Date[] = [];
+      let offset = 0;
+      while (weekdayDates.length < 5 && offset < 14) {
+        const d = new Date(nowWib.getTime() - offset * 24 * 3600 * 1000);
+        const dayIdx = d.getUTCDay(); // 0=Min, 6=Sab
+        if (dayIdx !== 0 && dayIdx !== 6) {
+          weekdayDates.unshift(d);
+        }
+        offset += 1;
+      }
+      for (const d of weekdayDates) {
         const ymd = getWibYmd(d);
         const dayShort = ID_DAYS_SHORT[d.getUTCDay()];
         const dateNum = d.getUTCDate();

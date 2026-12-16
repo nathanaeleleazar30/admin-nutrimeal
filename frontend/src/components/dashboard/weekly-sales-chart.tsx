@@ -39,8 +39,6 @@ export function WeeklySalesChart({
     { day: 'Rab', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
     { day: 'Kam', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
     { day: 'Jum', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
-    { day: 'Sab', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
-    { day: 'Min', diet: 0, kantor: 0, family: 0, event: 0, total: 0 },
   ];
 
   const chartData: SalesChartItem[] =

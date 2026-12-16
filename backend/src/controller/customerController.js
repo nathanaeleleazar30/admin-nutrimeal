@@ -203,11 +203,23 @@ const customerController = {
   // POST /api/customers/fcm-token
   async updateFcmToken(req, res, next) {
     try {
-      const { customer_id, fcm_token } = req.body;
-      if (!customer_id || !fcm_token) {
+      const { customer_id, fcm_token, enabled } = req.body || {};
+      if (!customer_id) {
         return res.status(400).json({
           success: false,
-          message: 'Field customer_id dan fcm_token wajib diisi',
+          message: 'Field customer_id wajib diisi',
+        });
+      }
+
+      const isDisabling =
+        enabled === false ||
+        fcm_token === null ||
+        (typeof fcm_token === 'string' && fcm_token.trim() === '');
+
+      if (!isDisabling && typeof fcm_token !== 'string') {
+        return res.status(400).json({
+          success: false,
+          message: 'Field fcm_token wajib diisi (atau kirim null/enabled:false untuk menonaktifkan)',
         });
       }
 
@@ -219,10 +231,13 @@ const customerController = {
         });
       }
 
-      const updated = await customerModel.update(customer_id, { fcm_token });
+      const nextToken = isDisabling ? null : fcm_token.trim();
+      const updated = await customerModel.update(customer_id, { fcm_token: nextToken });
       res.status(200).json({
         success: true,
-        message: 'FCM token berhasil diperbarui',
+        message: isDisabling
+          ? 'FCM token berhasil dihapus (push notification dinonaktifkan)'
+          : 'FCM token berhasil diperbarui',
         data: updated,
       });
     } catch (error) {
