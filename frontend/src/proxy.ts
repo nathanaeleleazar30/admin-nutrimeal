@@ -18,25 +18,20 @@ function hasValidAdminToken(token?: string): boolean {
 }
 
 export function proxy(request: NextRequest) {
-  // TEMP: bypass redirect login admin sementara untuk demo tugas (tinggal git revert setelah selesai)
-  void request;
-  void hasValidAdminToken;
-  return NextResponse.next();
+  const { pathname } = request.nextUrl;
+  const token = request.cookies.get('admin_token')?.value;
+  const isAuthenticated = hasValidAdminToken(token);
 
-  // const { pathname } = request.nextUrl;
-  // const token = request.cookies.get('admin_token')?.value;
-  // const isAuthenticated = hasValidAdminToken(token);
-  //
-  // if (pathname === '/admin/login') {
-  //   return NextResponse.next();
-  // }
-  //
-  // if (!isAuthenticated) {
-  //   const loginUrl = new URL('/admin/login', request.url);
-  //   return NextResponse.redirect(loginUrl);
-  // }
-  //
-  // return NextResponse.next();
+  if (pathname === '/admin/login') {
+    return NextResponse.next();
+  }
+
+  if (!isAuthenticated) {
+    const loginUrl = new URL('/admin/login', request.url);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {
