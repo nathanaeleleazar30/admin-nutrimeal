@@ -2,7 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const pool = require('./db');
 
-let firebaseAdmin = null;
+let firebaseMessaging = null;
 let isFirebaseReady = false;
 
 // Inisialisasi Firebase Admin secara aman (tidak akan crash jika credentials belum diisi)
@@ -25,30 +25,27 @@ function parseServiceAccountFromEnv(raw) {
 }
 
 try {
-  const admin = require('firebase-admin');
+  const { initializeApp, getApps, cert } = require('firebase-admin/app');
+  const { getMessaging } = require('firebase-admin/messaging');
   const serviceAccountPath = process.env.FIREBASE_CREDENTIALS_PATH || path.join(__dirname, '..', '..', 'serviceAccountKey.json');
   const envServiceAccount =
     parseServiceAccountFromEnv(process.env.FIREBASE_SERVICE_ACCOUNT_JSON) ||
     parseServiceAccountFromEnv(process.env.FIREBASE_CONFIG);
 
   if (envServiceAccount) {
-    admin.initializeApp({
-      credential: admin.credential.cert(envServiceAccount),
-    });
-    firebaseAdmin = admin;
+    const app = getApps().length > 0 ? getApps()[0] : initializeApp({ credential: cert(envServiceAccount) });
+    firebaseMessaging = getMessaging(app);
     isFirebaseReady = true;
     console.log('✅ [Firebase Admin] Diinisialisasi dari FIREBASE_SERVICE_ACCOUNT_JSON / FIREBASE_CONFIG.');
   } else if (fs.existsSync(serviceAccountPath)) {
     const serviceAccount = require(serviceAccountPath);
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-    });
-    firebaseAdmin = admin;
+    const app = getApps().length > 0 ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
+    firebaseMessaging = getMessaging(app);
     isFirebaseReady = true;
     console.log('✅ [Firebase Admin] Berhasil diinisialisasi dengan Service Account Key.');
   } else if (process.env.FIREBASE_CONFIG) {
-    admin.initializeApp();
-    firebaseAdmin = admin;
+    const app = getApps().length > 0 ? getApps()[0] : initializeApp();
+    firebaseMessaging = getMessaging(app);
     isFirebaseReady = true;
     console.log('✅ [Firebase Admin] Diinisialisasi dari Environment Variables.');
   } else {
@@ -126,7 +123,7 @@ const notificationService = {
 
     // 3. Kirim ke Firebase Cloud Messaging jika token dan admin tersedia
     let pushSent = false;
-    if (fcmToken && isFirebaseReady && firebaseAdmin) {
+    if (fcmToken && isFirebaseReady && firebaseMessaging) {
       try {
         const message = {
           token: fcmToken,
@@ -154,7 +151,7 @@ const notificationService = {
           },
         };
 
-        const response = await firebaseAdmin.messaging().send(message);
+        const response = await firebaseMessaging.send(message);
         console.log(`🚀 [NotificationService] Push notification terkirim ke customer ${customerId}:`, response);
         pushSent = true;
       } catch (fcmErr) {
